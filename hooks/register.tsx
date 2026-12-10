@@ -542,7 +542,7 @@ export const register: Register = (on, options) => {
       return st.length && dn.length ? Math.max(...dn) - Math.min(...st) : 0
     })()
     // 綠底黑字的徽章：一眼看出整件工作已完成（不靠進度條消失來表示）
-    const doneBadge = <Text backgroundColor={th.done} color="#000000" bold>{` ✔ ${s.allDone} ${doneN}/${tasks.length} `}</Text>
+    const doneBadge = <Text backgroundColor={th.done} color="#1e40af" bold>{` ✔ ${s.allDone} ${doneN}/${tasks.length} `}</Text>
     const tail = finished ? (
       <Text color={th.done} bold>{s.doneSummary(tasks.length, fmt(spanMs))}</Text>
     ) : unfinished ? (
