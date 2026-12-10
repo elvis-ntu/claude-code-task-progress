@@ -244,7 +244,7 @@ This plugin has very little effect on Claude's token usage. Below, "measured" an
 |---|---|---|---|
 | The `set_tasks` tool definition | every request | about **273** | **Measured**: the MCP tools row in `/context` |
 | The `track-progress` skill's entry in the skill list | every request | about 70 to 100 | **Estimated**: `/context` does not list it separately; inferred from the average of the other skills. Its full text (about 200) is sent only if Claude loads it |
-| The fixed reminder attached to your prompt | once per prompt you send | about 80 to 130 | **Estimated**: two short Chinese sentences (the staged-reporting guidance was added in 0.2.8), not verified with a token counter. Not sent in saver mode or for slash commands |
+| The fixed reminder attached to your prompt | once per prompt you send | about 150 to 220 in Traditional Chinese; about 110 to 130 in English | **Estimated**: the Chinese version is about 200 characters (about 150 of them Chinese), the English one about 90 words (the staged-reporting guidance was added in 0.2.8), not verified with a token counter. Not sent in saver mode or for slash commands |
 | Claude calling `set_tasks` to report progress | once per report | about 150 to 300 | **Estimated**: not verified with a token counter |
 
 **What costs nothing (0 tokens):** progress bars, animation, timers, spinner progress, styles and themes all run locally on screen and are never sent to the model. Reading task lists from `update_plan`, `TodoWrite` or `TaskCreate`/`TaskUpdate` is free too: those tools are already in the tool list, and the mod only uses the titles and statuses they already created.
@@ -253,7 +253,7 @@ This plugin has very little effect on Claude's token usage. Below, "measured" an
 
 ```
 requests × (273 + 70~100)   tool definition + skill entry
-+ prompts  × 30~50        fixed reminder
++ prompts  × 110~220      fixed reminder
 + reports  × 150~300        set_tasks calls
 ```
 
@@ -263,9 +263,9 @@ requests × (273 + 70~100)   tool definition + skill entry
 |---|---|---|
 | Tool definition | 10 × 273 | 2,730 |
 | Skill entry | 10 × 70 to 100 | 700 to 1,000 |
-| Fixed reminder | 1 × 30 to 50 | 30 to 50 |
+| Fixed reminder | 1 × 110 to 220 | 110 to 220 |
 | Progress reports | 6 × 150 to 300 | 900 to 1,800 |
-| **Total** | | **about 4,400 to 5,600 (roughly 5,000)** |
+| **Total** | | **about 4,400 to 5,800 (roughly 5,000)** |
 
 Only the 2,730 for the tool definition is measured; the rest are estimates. Two caveats: with prompt caching on, the repeated parts (tool definition, skill entry) are mostly billed at the cheaper cached rate; and text added to the conversation (the reminder, each report) is read again by every later request as part of the history, usually at the cached rate, which this example does not multiply out. Since each request already carries tens to hundreds of thousands of tokens of conversation, the fixed 273 + skill entry is roughly 0.1% of it.
 
@@ -280,13 +280,13 @@ These are token counts only; I have not converted them to money, because price d
 
 ## Saver mode
 
-The full description and parameter format of `set_tasks` (roughly 400 to 500 tokens, not verified with a counter) is attached to every request by default. To save that, type:
+The full description and parameter format of `set_tasks` (about 273 tokens, measured with `/context`, see the table above) is attached to every request by default. To save that, type:
 
 ```
 /task-progress saver
 ```
 
-Each time you type it, it toggles on/off (you can also write `saver on` or `saver off` explicitly). When on, only the tool's name is in the request, and Claude loads the full definition with ToolSearch when needed. It takes effect from the next prompt, is remembered, and persists across sessions.
+Each time you type it, it toggles on/off (you can also write `saver on` or `saver off` explicitly). To just see whether it is on, without toggling, type `/task-progress saver status`. When on, only the tool's name is in the request, and Claude loads the full definition with ToolSearch when needed. It takes effect from the next prompt, is remembered, and persists across sessions.
 
 When to turn it on: sessions that mostly don't need a progress bar (Q&A, one-line edits). When not to: long jobs that report progress constantly — once loaded the definition stays in every request anyway, plus there's an extra loading step, so nothing is saved and Claude is also more likely to forget to use it.
 
@@ -312,7 +312,7 @@ This plugin uses only the **task list** to draw the progress panel. Below is wha
 
 **Two technical details, stated honestly:**
 1. To recognize the desktop app's `update_plan`, this plugin registers a handler that runs on every tool call. It only looks at the tool's name; anything other than the task tools above is passed through unchanged, and the content of other tools is not read.
-2. The code contains a `prompt.compose` handler that was meant to add a short "please use `set_tasks`" instruction to the system prompt. Current Claude Code versions skip it, so it does not run. Its replacement is the `prompt.submit` handler, which attaches the same fixed sentence next to each prompt as hidden context for the model. It adds only that constant text; it never reads or changes what you typed. If you're uneasy, you can delete either handler without affecting anything else.
+2. The code does not change the system prompt (Claude Code skips a user plugin's `prompt.compose` hook, so the earlier handler that never ran has been removed). What reminds Claude to use `set_tasks` is the `prompt.submit` handler, which attaches the same fixed sentence next to each prompt as hidden context for the model. It adds only that constant text; it never reads or changes what you typed. If you're uneasy, you can delete that handler without affecting anything else, except that Claude will be less likely to report progress on its own.
 
 ## Troubleshooting
 

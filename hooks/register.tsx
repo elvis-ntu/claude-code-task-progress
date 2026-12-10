@@ -51,6 +51,8 @@ type Strings = {
   demoLoaded: string
   saverOn: string
   saverOff: string
+  /** /task-progress saver status：只查目前開或關，不切換 */
+  saverStatus: (on: boolean) => string
   demoTitles: readonly [string, string, string, string]
 }
 
@@ -76,13 +78,14 @@ const STR: Record<Lang, Strings> = {
     finished: items => `; done: ${items.map(i => `${i.title} (took ${i.took})`).join(', ')}`,
     denyInProgress: title =>
       `"${title}" is in_progress, so it must also report total (how many items in all, at least 1) and done (how many are finished, 0 to total). Count the work first, then call again.`,
-    commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode',
+    commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode, saver status shows whether it is on',
     cleared: 'Task progress cleared.',
     demoLoaded: 'Sample tasks loaded; look above the prompt.',
     saverOn:
       'Token-saver mode: ON. The set_tasks definition is no longer attached to every request; Claude loads it only when needed. Takes effect from the next prompt. Run /task-progress saver again to turn it off.',
     saverOff:
       'Token-saver mode: OFF. The set_tasks definition is attached to every request. Takes effect from the next prompt. Run /task-progress saver again to turn it on.',
+    saverStatus: on => `Token-saver mode is ${on ? 'ON' : 'OFF'}. Run /task-progress saver to turn it ${on ? 'off' : 'on'}.`,
     demoTitles: ['Survey the folder', 'Reorganize the files', 'Add a README', 'Verify the result'],
   },
   'zh-TW': {
@@ -105,13 +108,14 @@ const STR: Record<Lang, Strings> = {
     finished: items => `；完成：${items.map(i => `${i.title}（用 ${i.took}）`).join('、')}`,
     denyInProgress: title =>
       `「${title}」是進行中，必須同時回報 total（總共幾件，至少 1）與 done（已完成幾件，0 到 total）。請先把工作量數出來再呼叫。`,
-    commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式',
+    commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式，saver status 查看目前開或關',
     cleared: '已清空任務進度。',
     demoLoaded: '已載入範例任務，請看輸入框上方。',
     saverOn:
       '省 token 模式：開。set_tasks 的定義不再附在每次請求裡，Claude 需要時才會載入，下一個提問起生效。再輸入一次 /task-progress saver 可關閉。',
     saverOff:
       '省 token 模式：關。set_tasks 的定義會附在每次請求裡，下一個提問起生效。再輸入一次 /task-progress saver 可開啟。',
+    saverStatus: on => `省 token 模式目前是${on ? '開' : '關'}。輸入 /task-progress saver 可${on ? '關閉' : '開啟'}。`,
     demoTitles: ['盤點資料夾', '整理檔案結構', '補上 README', '驗證結果'],
   },
 }
@@ -160,14 +164,8 @@ function getS($: EngineInterface, pref: unknown): Promise<Strings> {
 export const register: Register = (on, options) => {
   stringsCache = undefined
   const style = readStyle(options)
-  // 請 Claude 用 set_tasks 回報進度（桌面版另有內建的 update_plan，不指示的話它會優先用內建的）
-  // 省 token 模式開啟時不加，避免每次請求多帶這段文字
-  on('prompt.compose', async ($, e, next) => {
-    const result = await next(e)
-    if ((await $.store.get('tokenSaver')) === true) return result
-    return { sections: [...result.sections, { id: 'task-progress:guide', scope: 'session', text: (await getS($, options?.language)).guide }] }
-  })
-
+  // 請 Claude 用 set_tasks 回報進度（桌面版另有內建的 update_plan，不指示的話它會優先用內建的）。
+  // 系統提示改不了（使用者 plugin 的 prompt.compose 會被跳過），所以提醒只附在每個提問旁邊，見下面
   // 新的提問就是新的一件工作：清掉上一件留下的所有任務，不論有沒有做完（還需要的，Claude 會重新回報）
   on('prompt.submit', async ($, e, next) => {
     const kind = (e as { origin?: { kind?: string } }).origin?.kind
@@ -266,6 +264,9 @@ export const register: Register = (on, options) => {
         return `${ic[t.status]} ${t.title}  ${p}${time ? `  ${time}` : ''}`
       })
       return { text: [`${s.panelTitle(doneN, tasks.length)}  ${pct}%`, ...lines].join('\n') }
+    }
+    if (arg === 'saver status') {
+      return { text: s.saverStatus((await $.store.get('tokenSaver')) === true) }
     }
     if (arg === 'saver' || arg === 'saver on' || arg === 'saver off') {
       const wasOn = (await $.store.get('tokenSaver')) === true
