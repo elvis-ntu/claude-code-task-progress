@@ -24,6 +24,10 @@ type Strings = {
   guide: string
   panelTitle: (done: number, total: number) => string
   allDone: string
+  /** 整件工作做完後，標題列右邊的總結（幾項、總共花多久） */
+  doneSummary: (n: number, took: string) => string
+  /** 回答結束了但還有任務沒做完 */
+  notFinished: (left: number) => string
   working: string
   /** 回答已結束、還在等背景工作時的列名 */
   waitingBg: (shells: number, agents: number) => string
@@ -62,6 +66,8 @@ const STR: Record<Lang, Strings> = {
       'Whenever this reply will use any tool, first count the total amount of work, then report progress with mcp__task-progress__set_tasks (not update_plan), even for a single step. List the whole task in one call. After each step finishes, update it (mark that step completed and the next one in_progress, with total and done) by attaching the call to your next tool calls in the same turn, so the bar keeps moving without an extra turn; never send a call on its own just to update, and never leave the steps unreported until the end.',
     panelTitle: (d, n) => `Task progress ${d}/${n}`,
     allDone: 'All done',
+    doneSummary: (n, t) => `${n} task${n === 1 ? '' : 's'} · took ${t}`,
+    notFinished: n => `⚠ ${n} not finished`,
     working: 'Working',
     waitingBg: (sh, ag) =>
       `Waiting: ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agent${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
@@ -93,6 +99,8 @@ const STR: Record<Lang, Strings> = {
       '只要這次回答會用到工具，就先數出總量，並用 mcp__task-progress__set_tasks 回報進度（不要用 update_plan）；一個步驟也要回報。一次呼叫就把整個任務的步驟列完；之後每完成一個步驟，就把它標成完成、下一步標成進行中（附 total 與 done），並附在下一批工具的同一個回合送出，進度才會一路前進又不多花回合；不要為了更新而單獨佔一個回合，也不要拖到最後才一次回報。',
     panelTitle: (d, n) => `任務進度 ${d}/${n}`,
     allDone: '全部完成',
+    doneSummary: (n, t) => `${n} 項 · 共用 ${t}`,
+    notFinished: n => `⚠ 還有 ${n} 項沒做完`,
     working: '處理中',
     waitingBg: (sh, ag) => `等背景 ${[sh ? `${sh} 個 shell` : '', ag ? `${ag} 個代理` : ''].filter(Boolean).join('、')}`,
     hiddenEarlier: n => `… 前面還有 ${n} 個較早的任務`,
@@ -196,6 +204,10 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     if ((e as { agentId?: string }).agentId === undefined) {
       await update($, turnAtom, () => null)
+      // Claude 已把所有任務標成完成＝它宣告整件工作做完了：不再等背景工作。
+      // 背景代理的完成通知若在回答進行中送達，不會經過 prompt.submit，等待清單會漏清、跑馬燈就一直動
+      const all = await read($, tasksAtom)
+      if (all.length > 0 && all.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
       // 還在等背景工作：任務其實沒做完，先不結算
       if ((await liveBg($)).length > 0) return next(e)
       // 回答結束時結算漏報的任務，進度條才不會卡住：
@@ -439,7 +451,9 @@ export const register: Register = (on, options) => {
     const now0 = await $.clock.now()
     const bg = style.working ? (await read($, bgAtom)).filter(j => now0 - j.since < BG_MAX_MS) : []
     // 回答結束但還在等背景工作：照樣顯示跑馬燈，秒數從最早的背景工作開始算
-    const waiting = startedAt === null && bg.length > 0
+    const allCompleted = tasks.length > 0 && tasks.every(t => t.status === 'completed')
+    // 任務全部完成時不顯示等待（保險：就算等待清單沒清掉，跑馬燈也不會在做完後繼續動）
+    const waiting = startedAt === null && bg.length > 0 && !allCompleted
     const since = startedAt ?? (waiting ? Math.min(...bg.map(j => j.since)) : null)
     if (e.props.hasSurvey || (tasks.length === 0 && since === null)) return next(e)
 
@@ -516,20 +530,41 @@ export const register: Register = (on, options) => {
     const spin = ['◐', '◓', '◑', '◒'][tick % 4] ?? '◐'
     const eta = overallEta(tasks, s)
 
+    // 收尾狀態：回答結束、沒在等背景工作時，標題列改成明顯的「做完了」或「沒做完」
+    const settled = startedAt === null && !waiting
+    const finished = settled && allCompleted
+    const leftN = tasks.length - doneN
+    const unfinished = settled && tasks.length > 0 && !allCompleted
+    // 整件工作花的時間：最早開始到最晚完成
+    const spanMs = (() => {
+      const st = tasks.map(t => t.startedAt).filter((v): v is number => typeof v === 'number')
+      const dn = tasks.map(t => t.doneAt).filter((v): v is number => typeof v === 'number')
+      return st.length && dn.length ? Math.max(...dn) - Math.min(...st) : 0
+    })()
+    // 綠底黑字的徽章：一眼看出整件工作已完成（不靠進度條消失來表示）
+    const doneBadge = <Text backgroundColor={th.done} color="#000000" bold>{` ✔ ${s.allDone} ${doneN}/${tasks.length} `}</Text>
+    const tail = finished ? (
+      <Text color={th.done} bold>{s.doneSummary(tasks.length, fmt(spanMs))}</Text>
+    ) : unfinished ? (
+      <Text color={th.active} bold>{s.notFinished(leftN)}</Text>
+    ) : (
+      <Text dimColor>{eta}</Text>
+    )
+
     if (tasks.length === 0 && style.layout !== 'detailed') return next(e)
 
     const compactRow = () => {
       const cur = tasks.find(t => t.status === 'in_progress') ?? tasks.find(t => t.status === 'pending')
       return (
         <Box paddingX={1} gap={1}>
-          <Text bold>{header}</Text>
+          {finished ? doneBadge : <Text bold>{header}</Text>}
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
           {cur ? (
             <Text color={color(cur.status)}>{`${ic[cur.status]} ${clip(cur.title, 24)}`.trim()}</Text>
-          ) : (
+          ) : finished ? null : (
             <Text color={th.done}>{s.allDone}</Text>
           )}
-          <Text dimColor>{eta}</Text>
+          {tail}
         </Box>
       )
     }
@@ -538,9 +573,9 @@ export const register: Register = (on, options) => {
     if (style.layout === 'header') {
       return (
         <Box paddingX={1} gap={1}>
-          <Text bold>{header}</Text>
+          {finished ? doneBadge : <Text bold>{header}</Text>}
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
-          <Text dimColor>{eta}</Text>
+          {tail}
         </Box>
       )
     }
@@ -600,14 +635,18 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column" paddingX={1}>
         <Box gap={1}>
           <Box width={iconW + (iconW > 0 ? 1 : 0) + nameW}>
-            <Text bold wrap="truncate-end">{s.panelTitle(doneN, tasks.length)}</Text>
+            {finished ? (
+              <Text wrap="truncate-end">{doneBadge}</Text>
+            ) : (
+              <Text bold wrap="truncate-end">{s.panelTitle(doneN, tasks.length)}</Text>
+            )}
           </Box>
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
           <Box width={5}>
             <Text bold>{`${Math.round(total)}%`}</Text>
           </Box>
           {outside > 0 ? <Text dimColor>{s.outside(outside)}</Text> : null}
-          <Text dimColor>{eta}</Text>
+          {tail}
         </Box>
         {workingOnTop ? workingRow : null}
         {hidden > 0 ? <Text dimColor>{s.hiddenEarlier(hidden)}</Text> : null}
