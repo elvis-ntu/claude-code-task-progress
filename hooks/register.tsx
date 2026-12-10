@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface, Register, SvgProps, ToolSpec } from 'claude-code'
 
-import type { ProgressTask } from '../types'
+import type { BackgroundJob, ProgressTask } from '../types'
 
 const tasksAtom = atom({ plugin: 'task-progress', key: 'tasks' } as const, [] as ProgressTask[])
 // 本輪（一次提問到回答結束）開始的時間；沒有在處理時為 null
@@ -12,6 +12,10 @@ const TICK_MS = 120
 const tickAtom = atom({ plugin: 'task-progress', key: 'tick' } as const, 0)
 // 本輪已執行的工具次數：由 plugin 自己數（不經過模型、不花 token），讓進度列在模型還沒回報時也看得出有在動
 const toolCountAtom = atom({ plugin: 'task-progress', key: 'toolCount' } as const, 0)
+// 主對話正在等的背景工作（背景 shell、背景代理）：回答結束後仍要讓跑馬燈繼續動，直到收到完成通知
+const bgAtom = atom({ plugin: 'task-progress', key: 'background' } as const, [] as BackgroundJob[])
+// 背景工作最多記多久：漏接完成通知時的保險，超過就不再顯示
+const BG_MAX_MS = 6 * 60 * 60 * 1000
 
 // ---------- i18n：所有會顯示給使用者（或模型）的文字都放在這裡 ----------
 type Lang = 'en' | 'zh-TW'
@@ -21,6 +25,8 @@ type Strings = {
   panelTitle: (done: number, total: number) => string
   allDone: string
   working: string
+  /** 回答已結束、還在等背景工作時的列名 */
+  waitingBg: (shells: number, agents: number) => string
   hiddenEarlier: (n: number) => string
   /** 空間不夠時，標題列上「另有幾個任務沒列出」 */
   outside: (n: number) => string
@@ -55,6 +61,8 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `Task progress ${d}/${n}`,
     allDone: 'All done',
     working: 'Working',
+    waitingBg: (sh, ag) =>
+      `Waiting: ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agent${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
     hiddenEarlier: n => `… ${n} earlier task${n === 1 ? '' : 's'} hidden`,
     outside: n => `+${n} not shown (/task-progress list)`,
     noTasks: 'No tasks right now.',
@@ -83,6 +91,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `任務進度 ${d}/${n}`,
     allDone: '全部完成',
     working: '處理中',
+    waitingBg: (sh, ag) => `等背景 ${[sh ? `${sh} 個 shell` : '', ag ? `${ag} 個代理` : ''].filter(Boolean).join('、')}`,
     hiddenEarlier: n => `… 前面還有 ${n} 個較早的任務`,
     outside: n => `另有 ${n} 個未列出（/task-progress list）`,
     noTasks: '目前沒有任務。',
@@ -161,6 +170,15 @@ export const register: Register = (on, options) => {
 
   // 新的提問就是新的一件工作：清掉上一件留下的所有任務，不論有沒有做完（還需要的，Claude 會重新回報）
   on('prompt.submit', async ($, e, next) => {
+    const kind = (e as { origin?: { kind?: string } }).origin?.kind
+    if (kind === 'task-notification') {
+      // 背景工作的完成通知不是新工作：不清任務，只把通知裡那個工作從等待清單拿掉
+      const id = /<task-id>([^<]+)<\/task-id>/.exec(e.text)?.[1]?.trim()
+      const st = /<status>([^<]+)<\/status>/.exec(e.text)?.[1]?.trim()
+      if (id !== undefined && st !== 'running') await update($, bgAtom, prev => prev.filter(j => j.id !== id))
+      return next(e)
+    }
+    if (kind === 'scheduled-trigger' || kind === 'peer' || kind === 'peer-send-message') return next(e)
     await update($, tasksAtom, () => [])
     // 在提問旁邊附一句固定提醒（只給模型看；不讀也不改使用者輸入的文字）。
     // 斜線指令、系統產生的提問、省 token 模式都不附
@@ -180,6 +198,8 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     if ((e as { agentId?: string }).agentId === undefined) {
       await update($, turnAtom, () => null)
+      // 還在等背景工作：任務其實沒做完，先不結算
+      if ((await liveBg($)).length > 0) return next(e)
       // 回答結束時結算漏報的任務，進度條才不會卡住：
       // 進行中的視為做完（補上完成時間）；從沒開始的標成「未結算」，不假裝完成
       const at = await $.clock.now()
@@ -211,8 +231,8 @@ export const register: Register = (on, options) => {
   // /task-progress demo：填入範例任務；/task-progress clear：清空
   on('session.start', async ($, e, next) => {
     $.clock.every(TICK_MS, () => {
-      void read($, turnAtom).then(t => {
-        if (t !== null) void update($, tickAtom, n => n + 1)
+      void Promise.all([read($, turnAtom), read($, bgAtom)]).then(([t, bg]) => {
+        if (t !== null || bg.length > 0) void update($, tickAtom, n => n + 1)
       })
     })
     // 省 token 模式（存在 $.store，換 session 也保留）：開啟時工具定義不再附在每次請求裡
@@ -287,6 +307,24 @@ export const register: Register = (on, options) => {
   // 同一個 mod 不能註冊兩個沒帶 matcher 的 on('tool.call')，所以計數也併在這裡
   on('tool.call', async ($, e, next) => {
     if ((e.tool as string) !== 'mcp__task-progress__set_tasks') await update($, toolCountAtom, n => n + 1)
+    // 背景工作：主對話的背景 shell／背景代理記下來；TaskStop 停掉的拿掉
+    if ((e.agentId === undefined) && (e.tool === 'Bash' || e.tool === 'Agent' || e.tool === 'TaskStop')) {
+      const ran = await next(e)
+      if (ran.deny !== undefined || ran.isError === true) return ran
+      const r = ran.result as { backgroundTaskId?: string; status?: string; agentId?: string }
+      const at = await $.clock.now()
+      if (e.tool === 'Bash' && typeof r.backgroundTaskId === 'string') {
+        const id = r.backgroundTaskId
+        await update($, bgAtom, prev => [...prev.filter(j => j.id !== id), { id, kind: 'shell' as const, since: at }])
+      } else if (e.tool === 'Agent' && r.status === 'async_launched' && typeof r.agentId === 'string') {
+        const id = r.agentId
+        await update($, bgAtom, prev => [...prev.filter(j => j.id !== id), { id, kind: 'agent' as const, since: at }])
+      } else if (e.tool === 'TaskStop') {
+        const id = e.task_id ?? e.shell_id
+        await update($, bgAtom, prev => prev.filter(j => j.id !== id))
+      }
+      return ran
+    }
     if ((e.tool as string) === 'mcp__ccd_turn__update_plan') {
       const ran = await next(e)
       if (ran.deny !== undefined || ran.isError === true) return ran
@@ -397,7 +435,12 @@ export const register: Register = (on, options) => {
     const startedAt = style.working ? await read($, turnAtom) : null
     const tick = await read($, tickAtom)
     const toolN = await read($, toolCountAtom)
-    if (e.props.hasSurvey || (tasks.length === 0 && startedAt === null)) return next(e)
+    const now0 = await $.clock.now()
+    const bg = style.working ? (await read($, bgAtom)).filter(j => now0 - j.since < BG_MAX_MS) : []
+    // 回答結束但還在等背景工作：照樣顯示跑馬燈，秒數從最早的背景工作開始算
+    const waiting = startedAt === null && bg.length > 0
+    const since = startedAt ?? (waiting ? Math.min(...bg.map(j => j.since)) : null)
+    if (e.props.hasSurvey || (tasks.length === 0 && since === null)) return next(e)
 
     const now = await $.clock.now()
     const s = await getS($, options?.language)
@@ -449,7 +492,7 @@ export const register: Register = (on, options) => {
     }
 
     const header = `${s.panelTitle(doneN, tasks.length)}  ${Math.round(total)}%`
-    const elapsed = startedAt === null ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000))
+    const elapsed = since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000))
     // 不確定總量的進度，不給百分比：只畫一段來回移動的亮塊，旁邊是真實經過的秒數
     const sweep = () => {
       if (Svg) {
@@ -504,7 +547,9 @@ export const register: Register = (on, options) => {
     // 固定順序（依加入順序），列的位置不會因狀態改變而跳動；太多時只顯示最近的
     let shown = tasks.slice(-MAX_ROWS)
     let hidden = tasks.length - shown.length
-    let showWorking = startedAt !== null
+    let showWorking = since !== null
+    // 放不下時「處理中」列不拿掉，改放到標題正下方：長時間等待時最需要看到它在動
+    let workingOnTop = false
     // 放不下時（例如執行中的工具佔掉畫面）：
     // 先拿掉「處理中」列（轉圈提示已經有狀態）；
     // 還放不下但有 3 列以上：照常畫完整清單，交給 Claude Code 捲動（「↓ n more」，滾輪或 ctrl+x tab 後用方向鍵）；
@@ -513,8 +558,10 @@ export const register: Register = (on, options) => {
     const room = e.props.maxRows
     let outside = 0
     if (tasks.length > 0 && 1 + (hidden > 0 ? 1 : 0) + shown.length + (showWorking ? 1 : 0) > room) {
-      showWorking = false
-      if (1 + (hidden > 0 ? 1 : 0) + shown.length > room && room < 3) {
+      workingOnTop = showWorking
+      if (1 + (hidden > 0 ? 1 : 0) + shown.length + (showWorking ? 1 : 0) > room && room < 3) {
+        showWorking = false
+        workingOnTop = false
         if (room < 2) return compactRow()
         const k = Math.min(MAX_ROWS, room - 1)
         let anchor = tasks.findIndex(t => t.status === 'in_progress')
@@ -537,13 +584,13 @@ export const register: Register = (on, options) => {
             </Box>
           ) : null}
           <Box width={nameW}>
-            <Text wrap="truncate-end">{s.working}</Text>
+            <Text wrap="truncate-end">{waiting ? s.waitingBg(bg.filter(j => j.kind === 'shell').length, bg.filter(j => j.kind === 'agent').length) : s.working}</Text>
           </Box>
           {sweep()}
           <Box width={5}>
             <Text bold>—</Text>
           </Box>
-          <Text dimColor>{`${toolN > 0 ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(`${elapsed}s`)}`}</Text>
+          <Text dimColor>{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}`}</Text>
         </Box>
       )
     if (tasks.length === 0) return <Box flexDirection="column" paddingX={1}>{workingRow}</Box>
@@ -561,6 +608,7 @@ export const register: Register = (on, options) => {
           {outside > 0 ? <Text dimColor>{s.outside(outside)}</Text> : null}
           <Text dimColor>{eta}</Text>
         </Box>
+        {workingOnTop ? workingRow : null}
         {hidden > 0 ? <Text dimColor>{s.hiddenEarlier(hidden)}</Text> : null}
         {shown.map((t, i) => {
           const pct = eff(t)
@@ -583,13 +631,19 @@ export const register: Register = (on, options) => {
             </Box>
           )
         })}
-        {workingRow}
+        {workingOnTop ? null : workingRow}
       </Box>
     )
   })
 }
 
 type Status = ProgressTask['status']
+
+// 還在有效期內的背景工作（頂層函式宣告：驗證器只允許把 $ 傳給這種函式）
+async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
+  const now = await $.clock.now()
+  return (await read($, bgAtom)).filter(j => now - j.since < BG_MAX_MS)
+}
 
 const BAR_W = 14
 const MAX_ROWS = 6

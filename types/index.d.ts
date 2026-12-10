@@ -1,3 +1,6 @@
+/** A background job the main session is waiting on (a background shell or agent) */
+export type BackgroundJob = { id: string; kind: 'shell' | 'agent'; since: number }
+
 export type ProgressTask = {
   id?: string
   /** Real progress 0-99; only present for an in-progress task that reported counts */
@@ -15,6 +18,12 @@ export type ProgressTask = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'task-progress': { tasks: ProgressTask[]; turnStartedAt: number | null; tick: number }
+    'task-progress': {
+      tasks: ProgressTask[]
+      turnStartedAt: number | null
+      tick: number
+      toolCount: number
+      background: BackgroundJob[]
+    }
   }
 }
