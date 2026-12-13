@@ -477,13 +477,13 @@ export const register: Register = (on, options) => {
       // 桌面版一律畫 SVG：比例字型下字元寬度不固定，字元進度條會超出欄寬、蓋到旁邊的百分比
       if (Svg) {
         const d = svgBar(SVG_KINDS.includes(chosen) ? chosen : 'flat', pct, c, st, style.track === 'dashed')
-        return <Svg source={d.source} alt={`${pct}%`} width={d.w} height={d.h} />
+        return <Box flexShrink={0}><Svg source={d.source} alt={`${pct}%`} width={d.w} height={d.h} /></Box>
       }
       const kind = FALLBACK[chosen] ?? chosen
       const filled = Math.round((pct / 100) * BAR_W)
       if (kind === 'solid') {
         return (
-          <Box width={BAR_W}>
+          <Box width={BAR_W} flexShrink={0}>
             {filled > 0 ? <Text backgroundColor={c}>{' '.repeat(filled)}</Text> : null}
             {filled < BAR_W ? (
               style.track === 'dashed' ? (
@@ -499,7 +499,7 @@ export const register: Register = (on, options) => {
       const off = kind === 'ascii' ? g.off : style.track === 'dashed' ? '┄' : '╱'
       const offBg = kind === 'ascii' || style.track === 'dashed' ? undefined : th.track
       return (
-        <Box width={BAR_W + 2}>
+        <Box width={BAR_W + 2} flexShrink={0}>
           <Text color={c}>{`${g.l}${g.on.repeat(filled)}`}</Text>
           <Text color={th.pending} backgroundColor={offBg}>{`${off.repeat(BAR_W - filled)}${g.r}`}</Text>
         </Box>
@@ -512,7 +512,7 @@ export const register: Register = (on, options) => {
     const sweep = () => {
       if (Svg) {
         const d = svgSweep(tick, th.active, th.pending)
-        return <Svg source={d.source} alt={s.working} width={d.w} height={d.h} />
+        return <Box flexShrink={0}><Svg source={d.source} alt={s.working} width={d.w} height={d.h} /></Box>
       }
       const w = BAR_W
       const seg = 4
@@ -520,7 +520,7 @@ export const register: Register = (on, options) => {
       const k = tick % (span * 2)
       const pos = k <= span ? k : span * 2 - k
       return (
-        <Box width={w + 2}>
+        <Box width={w + 2} flexShrink={0}>
           <Text color={th.pending}>{'┄'.repeat(pos)}</Text>
           <Text color={th.active} bold>{'━'.repeat(seg)}</Text>
           <Text color={th.pending}>{'┄'.repeat(w - seg - pos)}</Text>
@@ -544,11 +544,11 @@ export const register: Register = (on, options) => {
     // 綠底黑字的徽章：一眼看出整件工作已完成（不靠進度條消失來表示）
     const doneBadge = <Text backgroundColor={th.done} color="#1e40af" bold>{` ✔ ${s.allDone} ${doneN}/${tasks.length} `}</Text>
     const tail = finished ? (
-      <Text color={th.done} bold>{s.doneSummary(tasks.length, fmt(spanMs))}</Text>
+      <Text color={th.done} bold wrap="truncate-end">{s.doneSummary(tasks.length, fmt(spanMs))}</Text>
     ) : unfinished ? (
-      <Text color={th.active} bold>{s.notFinished(leftN)}</Text>
+      <Text color={th.active} bold wrap="truncate-end">{s.notFinished(leftN)}</Text>
     ) : (
-      <Text dimColor>{eta}</Text>
+      <Text dimColor wrap="truncate-end">{eta}</Text>
     )
 
     if (tasks.length === 0 && style.layout !== 'detailed') return next(e)
@@ -615,18 +615,18 @@ export const register: Register = (on, options) => {
       !showWorking ? null : (
         <Box key="working" gap={1}>
           {iconW > 0 ? (
-            <Box width={iconW}>
+            <Box width={iconW} flexShrink={0}>
               <Text color={th.active}>{spin}</Text>
             </Box>
           ) : null}
-          <Box width={nameW}>
+          <Box width={nameW} flexShrink={0}>
             <Text wrap="truncate-end">{waiting ? s.waitingBg(bg.filter(j => j.kind === 'shell').length, bg.filter(j => j.kind === 'agent').length) : s.working}</Text>
           </Box>
           {sweep()}
-          <Box width={5}>
+          <Box width={5} flexShrink={0}>
             <Text bold>—</Text>
           </Box>
-          <Text dimColor>{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}`}</Text>
+          <Text dimColor wrap="truncate-end">{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}`}</Text>
         </Box>
       )
     if (tasks.length === 0) return <Box flexDirection="column" paddingX={1}>{workingRow}</Box>
@@ -634,7 +634,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" paddingX={1}>
         <Box gap={1}>
-          <Box width={iconW + (iconW > 0 ? 1 : 0) + nameW}>
+          <Box width={iconW + (iconW > 0 ? 1 : 0) + nameW} flexShrink={0}>
             {finished ? (
               <Text wrap="truncate-end">{doneBadge}</Text>
             ) : (
@@ -642,7 +642,7 @@ export const register: Register = (on, options) => {
             )}
           </Box>
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
-          <Box width={5}>
+          <Box width={5} flexShrink={0}>
             <Text bold>{`${Math.round(total)}%`}</Text>
           </Box>
           {outside > 0 ? <Text dimColor>{s.outside(outside)}</Text> : null}
@@ -656,18 +656,18 @@ export const register: Register = (on, options) => {
           return (
             <Box key={`${i}-${t.title}`} gap={1}>
               {iconW > 0 ? (
-                <Box width={iconW}>
+                <Box width={iconW} flexShrink={0}>
                   <Text color={c}>{ic[t.status]}</Text>
                 </Box>
               ) : null}
-              <Box width={nameW}>
+              <Box width={nameW} flexShrink={0}>
                 <Text dimColor={t.status === 'completed'} wrap="truncate-end">{t.title}</Text>
               </Box>
               {bar(pct, c, t.status)}
-              <Box width={5}>
+              <Box width={5} flexShrink={0}>
                 <Text bold>{t.status === 'in_progress' && t.pct === undefined ? '—' : `${pct}%`}</Text>
               </Box>
-              <Text dimColor>{rowTime(t, now, s)}</Text>
+              <Text dimColor wrap="truncate-end">{rowTime(t, now, s)}</Text>
             </Box>
           )
         })}
