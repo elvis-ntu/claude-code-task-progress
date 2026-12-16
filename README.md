@@ -101,12 +101,11 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 
 > Progress only updates when Claude reports it. A single long-running step (for example writing one huge file) leaves the number where it is until the step finishes, then it jumps. That is accurate, not a hang; the "Working" row at the bottom keeps showing elapsed seconds to prove it is still running. The finer the steps and the more often Claude reports, the smoother the bar.
 
-> A step's time runs from when it turns in_progress until Claude reports it done. If Claude misses an update, that time is charged to the step before, so since 0.2.16:
-> - once a tool has run for more than 10 seconds, the "Working" row says "running Bash 2m10s", so you can see where the time actually goes;
-> - while a reply is running, the current task's icon spins and its row counts the tools run since the last update ("3 tools since update"), so the panel never looks frozen even when the percentage has not moved;
-> - after 6 tool calls (or 90 seconds and 3 calls) without set_tasks, Claude gets a one-time reminder attached to the next tool result, asking it to move the bar or split the step;
-> - a task marked done without going through in_progress, in the same update as the one above, shows "done with the one above" instead of a fake `0s`;
-> - in those cases, and when more than a minute and some tool calls have passed since the last update, the `set_tasks` result reminds Claude to put the update first in the batch that starts a step.
+> A step's time runs from when it turns in_progress until Claude reports it done. If Claude misses an update, that time is charged to the step before, so:
+> - once a tool has run for more than 10 seconds, the "Working" row says "running Bash 2m10s", so you can see where the time actually goes (since 0.2.16);
+> - a task marked done without going through in_progress, in the same update as the one above, shows "done with the one above" instead of a fake `0s`; in that case, and when more than a minute and some tool calls have passed since the last update, the `set_tasks` result reminds Claude to put the update first in the batch that starts a step (since 0.2.16);
+> - while a reply is running, the current task's icon spins and its row counts the tools run since the last update ("3 tools since update"). The percentage still uses real numbers only, but the panel no longer looks frozen (since 0.2.17);
+> - after 6 tool calls (or 90 seconds and 3 calls) without `set_tasks`, Claude gets a reminder attached to the next tool result, asking it to move the bar forward or split the step; it comes once per gap without an update, and you don't see it (since 0.2.17).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -254,6 +253,7 @@ This plugin has very little effect on Claude's token usage. Below, "measured" an
 | The `track-progress` skill's entry in the skill list | every request | about 70 to 100 | **Estimated**: `/context` does not list it separately; inferred from the average of the other skills. Its full text (about 200) is sent only if Claude loads it |
 | The fixed reminder attached to your prompt | once per prompt you send | about 200 to 290 in Traditional Chinese; about 150 to 170 in English | **Estimated**: the Chinese version is about 270 characters (about 200 of them Chinese), the English one about 120 words (the staged-reporting guidance was added in 0.2.8, "set_tasks first in the batch" in 0.2.16), not verified with a token counter. Not sent in saver mode or for slash commands |
 | Claude calling `set_tasks` to report progress | once per report | about 150 to 300 | **Estimated**: not verified with a token counter |
+| The reminder attached to a tool result after a long gap without an update (since 0.2.17) | at most once per gap; never if Claude reports as asked | about 120 to 180 in Traditional Chinese; about 90 to 110 in English | **Estimated**: the Chinese version is about 150 characters, the English one about 75 words, not verified with a token counter |
 
 **What costs nothing (0 tokens):** progress bars, animation, timers, spinner progress, styles and themes all run locally on screen and are never sent to the model. Reading task lists from `update_plan`, `TodoWrite` or `TaskCreate`/`TaskUpdate` is free too: those tools are already in the tool list, and the mod only uses the titles and statuses they already created.
 
