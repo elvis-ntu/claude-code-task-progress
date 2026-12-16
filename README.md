@@ -105,7 +105,8 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - once a tool has run for more than 10 seconds, the "Working" row says "running Bash 2m10s", so you can see where the time actually goes (since 0.2.16);
 > - a task marked done without going through in_progress, in the same update as the one above, shows "done with the one above" instead of a fake `0s`; in that case, and when more than a minute and some tool calls have passed since the last update, the `set_tasks` result reminds Claude to put the update first in the batch that starts a step (since 0.2.16);
 > - while a reply is running, the current task's icon spins and its row counts the tools run since the last update ("3 tools since update"). The percentage still uses real numbers only, but the panel no longer looks frozen (since 0.2.17);
-> - after 6 tool calls (or 90 seconds and 3 calls) without `set_tasks`, Claude gets a reminder attached to the next tool result, asking it to move the bar forward or split the step; it comes once per gap without an update, and you don't see it (since 0.2.17).
+> - after 6 tool calls (or 90 seconds and 3 calls) without `set_tasks`, Claude gets a reminder attached to the next tool result, asking it to move the bar forward or split the step; it comes once per gap without an update, and you don't see it (since 0.2.17);
+> - when a reply ends normally, the step still in progress is marked done, so Claude doesn't spend an extra turn just to close it; if you interrupt the reply, or it ends on an error or a refusal, that step shows "interrupted" instead of pretending to be done (since 0.2.18).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -232,8 +233,9 @@ The desktop app has its own built-in task tool (`update_plan`). If Claude isn't 
 
 - The `set_tasks` tool description already says "prefer this one even if built-in task or plan tools exist", which Claude sees when choosing a tool.
 - This mod **cannot** change the system prompt: in current Claude Code versions, the `prompt.compose` hook of a user-installed plugin is skipped by a built-in security plugin. That is a deliberate safeguard, so we don't work around it.
-- Instead, on every prompt you send, the mod attaches one short fixed reminder next to it (via the `prompt.submit` hook's `context`). It is for the model only, you don't see it, and it does not read or change your own text. It is skipped for slash commands and in saver mode. In my tests (headless runs with this plugin loaded), Claude reported a 4-step job through `set_tasks` without being told to, in both runs. That is two runs, not a guarantee.
-  - The reminder also asks Claude to **keep the bar moving without extra turns**: list the whole task in one call, then after each step finishes mark it done and the next one in progress, attaching that call to the next batch of tool calls in the same turn (never a call on its own, never everything at the end). A `set_tasks` call that shares a turn with another tool costs no extra turn; only a call that gets a turn of its own makes the model re-read the whole conversation once more.
+- Instead, on every prompt you send, the mod attaches one short fixed reminder next to it (via the `prompt.submit` hook's `context`). It is for the model only, you don't see it, and it does not read or change your own text. It is skipped for slash commands. Saver mode attaches it too (since 0.2.18, plus one line on loading the tool with ToolSearch): without it Claude often doesn't report, and the panel stays empty. In my tests (headless runs with this plugin loaded), Claude reported a 4-step job through `set_tasks` without being told to, in both runs. That is two runs, not a guarantee.
+  - The reminder also asks Claude to **keep the bar moving without extra turns**: list the whole task in one call, then make `set_tasks` the first call of every batch that starts a new step. Writing the reply is not a step: when the reply ends, the step in progress completes by itself, so no closing call is needed. A `set_tasks` call that shares a turn with another tool costs no extra turn; only a call that gets a turn of its own makes the model re-read the whole conversation once more.
+  - Since 0.2.18 the reminder keeps only the key rules (about 55 English words); the details (how to count `total`, when to update) moved into the `set_tasks` tool description. Why: each prompt leaves one more copy of the reminder in the conversation, re-read by every later request, while the tool description exists once and is cached.
 - The plugin also ships a skill, `track-progress`. Claude decides by itself whether to load a skill, and in a real session it did **not** load it, so don't rely on it alone.
 - If the reminder above is not enough for you, add one line to your own `CLAUDE.md`, which both the terminal and the desktop app read (optional):
 
@@ -249,19 +251,19 @@ This plugin has very little effect on Claude's token usage. Below, "measured" an
 
 | Item | When it is sent | Tokens | Source |
 |---|---|---|---|
-| The `set_tasks` tool definition | every request | about **273** | **Measured**: the MCP tools row in `/context` |
+| The `set_tasks` tool definition | every request | about **273** in 0.2.17; about 350 since 0.2.18 | 0.2.17 is **measured** (the MCP tools row in `/context`); 0.2.18 is **estimated**: about 75 more tokens of details moved over from the reminder |
 | The `track-progress` skill's entry in the skill list | every request | about 70 to 100 | **Estimated**: `/context` does not list it separately; inferred from the average of the other skills. Its full text (about 200) is sent only if Claude loads it |
-| The fixed reminder attached to your prompt | once per prompt you send | about 200 to 290 in Traditional Chinese; about 150 to 170 in English | **Estimated**: the Chinese version is about 270 characters (about 200 of them Chinese), the English one about 120 words (the staged-reporting guidance was added in 0.2.8, "set_tasks first in the batch" in 0.2.16), not verified with a token counter. Not sent in saver mode or for slash commands |
+| The fixed reminder attached to your prompt | once per prompt you send, **then it stays in the conversation** | about 110 to 150 in Traditional Chinese; about 70 to 80 in English (200 to 290 in 0.2.17) | **Estimated**: since 0.2.18 the Chinese version is about 150 characters (about 110 of them Chinese), the English one about 55 words, not verified with a token counter. Not sent for slash commands; saver mode adds one line on loading the tool (about 30) |
 | Claude calling `set_tasks` to report progress | once per report | about 150 to 300 | **Estimated**: not verified with a token counter |
-| The reminder attached to a tool result after a long gap without an update (since 0.2.17) | at most once per gap; never if Claude reports as asked | about 120 to 180 in Traditional Chinese; about 90 to 110 in English | **Estimated**: the Chinese version is about 150 characters, the English one about 75 words, not verified with a token counter |
+| The reminder attached to a tool result after a long gap without an update (since 0.2.17) | at most once per gap; never if Claude reports as asked | about 90 to 110 in Traditional Chinese; about 60 in English (120 to 180 in 0.2.17) | **Estimated**: since 0.2.18 the Chinese version is about 90 Chinese characters, the English one about 45 words, not verified with a token counter |
 
 **What costs nothing (0 tokens):** progress bars, animation, timers, spinner progress, styles and themes all run locally on screen and are never sent to the model. Reading task lists from `update_plan`, `TodoWrite` or `TaskCreate`/`TaskUpdate` is free too: those tools are already in the tool list, and the mod only uses the titles and statuses they already created.
 
 ### How to calculate it
 
 ```
-requests × (273 + 70~100)   tool definition + skill entry
-+ prompts  × 150~290      fixed reminder
+requests × (350 + 70~100)   tool definition + skill entry
++ prompts  × 70~150       fixed reminder
 + reports  × 150~300        set_tasks calls
 ```
 
@@ -269,26 +271,26 @@ requests × (273 + 70~100)   tool definition + skill entry
 
 | Part | Calculation | Tokens |
 |---|---|---|
-| Tool definition | 10 × 273 | 2,730 |
+| Tool definition | 10 × 350 | 3,500 |
 | Skill entry | 10 × 70 to 100 | 700 to 1,000 |
-| Fixed reminder | 1 × 150 to 290 | 150 to 290 |
+| Fixed reminder | 1 × 70 to 150 | 70 to 150 |
 | Progress reports | 6 × 150 to 300 | 900 to 1,800 |
-| **Total** | | **about 4,500 to 5,800 (roughly 5,000)** |
+| **Total** | | **about 5,200 to 6,500 (roughly 6,000)** |
 
-Only the 2,730 for the tool definition is measured; the rest are estimates. Two caveats: with prompt caching on, the repeated parts (tool definition, skill entry) are mostly billed at the cheaper cached rate; and text added to the conversation (the reminder, each report) is read again by every later request as part of the history, usually at the cached rate, which this example does not multiply out. Since each request already carries tens to hundreds of thousands of tokens of conversation, the fixed 273 + skill entry is roughly 0.1% of it.
+The 273 for the tool definition is measured on 0.2.17; the rest are estimates. For a single prompt 0.2.18 costs slightly more (the tool definition grew); the savings are in long conversations: each prompt leaves one more copy of the reminder in the history, so after 30 prompts 0.2.17 carries about 7,000 tokens of reminders that every later request re-reads, 0.2.18 about 3,500 in Chinese (about 2,200 in English); and when a reply ends normally the last step completes by itself, so each prompt saves the closing turn that re-reads the whole conversation. Two caveats: with prompt caching on, the repeated parts (tool definition, skill entry) are mostly billed at the cheaper cached rate; and text added to the conversation (the reminder, each report) is read again by every later request as part of the history, usually at the cached rate, which this example does not multiply out. Since each request already carries tens to hundreds of thousands of tokens of conversation, the fixed 273 + skill entry is roughly 0.1% of it.
 
 These are token counts only; I have not converted them to money, because price depends on your model and plan. For actual spend, run `/cost` in Claude Code (pay-as-you-go) or `/usage` (subscription usage limits).
 
 ### How to reduce it
 
-- **Don't give a report a turn of its own**: what accumulates is the number of turns, not the fixed 273. Attach each report to the next batch of tool calls, and send only the tasks that changed. The built-in reminder already asks for this (one call for the whole task, update after each step, always in the same turn as other tools).
+- **Don't give a report a turn of its own**: what accumulates is the number of turns, not the fixed 273. Attach each report to the next batch of tool calls, and send only the tasks that changed. The built-in reminder already asks for this (one call for the whole task, update first in each batch that starts a step, always in the same turn as other tools). The last step needs no report: it completes by itself when the reply ends normally (since 0.2.18).
 - **Where the cost really is**: a `set_tasks` call that shares a turn with another tool adds almost nothing. One that gets a turn of its own makes the model re-read the whole conversation (usually at the cheaper cached rate). In practice these stand-alone calls are a modest share of a session's tokens: noticeable, but much smaller than the cost of very long sessions and sub-agents. I have not measured a general figure.
 - **Prefer built-in task tools**: `update_plan` and `TodoWrite` add no cost, at the price of no real percentage for in-progress tasks.
-- **Use saver mode when you don't need bars**: see the next section.
+- **Use saver mode for sessions of mostly short Q&A**: the progress bar keeps working, see the next section.
 
 ## Saver mode
 
-The full description and parameter format of `set_tasks` (about 273 tokens, measured with `/context`, see the table above) is attached to every request by default. To save that, type:
+The full description and parameter format of `set_tasks` (about 350 tokens, see the table above) is attached to every request by default. To save that, type:
 
 ```
 /task-progress saver
@@ -296,7 +298,9 @@ The full description and parameter format of `set_tasks` (about 273 tokens, meas
 
 Each time you type it, it toggles on/off (you can also write `saver on` or `saver off` explicitly). To just see whether it is on, without toggling, type `/task-progress saver status`. When on, only the tool's name is in the request, and Claude loads the full definition with ToolSearch when needed. It takes effect from the next prompt, is remembered, and persists across sessions.
 
-When to turn it on: sessions that mostly don't need a progress bar (Q&A, one-line edits). When not to: long jobs that report progress constantly — once loaded the definition stays in every request anyway, plus there's an extra loading step, so nothing is saved and Claude is also more likely to forget to use it.
+**The progress bar keeps working** (since 0.2.18): the reminder is still attached to each prompt, plus a line telling Claude to load the tool with ToolSearch first; once per conversation is enough, after which it reports as usual. Up to 0.2.17 saver mode dropped the reminder too, so Claude often didn't report and the panel stayed empty.
+
+When to turn it on: conversations with many prompts that use no tools. When there's no need: long jobs that report from the start — once loaded the definition stays in every request anyway, plus there's an extra loading step, so nothing is saved.
 
 This is a slash command and works in the terminal and the desktop app's Code tab. I haven't tested the web version (claude.ai/code), so I'm not sure whether plugin commands work there.
 

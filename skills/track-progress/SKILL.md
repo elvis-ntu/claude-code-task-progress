@@ -19,3 +19,4 @@ Whenever a reply involves tool calls, even a single step, show progress on the t
    - Never send a `set_tasks` call on its own just to update, and never leave steps unreported until the end and then mark them all complete at once (the bar would sit at 0% and jump to 100%).
    - Inside a long step that really handles items one at a time, raise `done` between item batches the same way.
    - A single-step task still gets one report, sent together with the tool call itself.
+   - **Don't list writing the reply as a step, and don't send a final update.** When the reply ends normally, the task still in progress is completed automatically; a closing call on its own would cost a whole extra turn. (If the reply is interrupted, it shows as interrupted instead.)

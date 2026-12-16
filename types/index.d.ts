@@ -20,6 +20,8 @@ export type ProgressTask = {
   doneAt: number | null
   /** Set at the end of a turn for a task that never started: the model forgot to report it */
   unsettled?: boolean
+  /** Still in progress when the turn was interrupted (or ended on an error or refusal): not counted as done */
+  interrupted?: boolean
   /** Completed in the same update as another task (or without going through in_progress): no timing of its own */
   lumped?: boolean
 }
