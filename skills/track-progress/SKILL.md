@@ -1,6 +1,7 @@
 ---
 name: track-progress
 description: Use whenever a reply will involve tool calls (even a single step) so the task-progress panel shows real progress. Report with mcp__task-progress__set_tasks instead of update_plan, TodoWrite or TaskCreate.
+user-invocable: false
 ---
 
 # Track progress with set_tasks

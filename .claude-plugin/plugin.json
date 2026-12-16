@@ -1,18 +1,24 @@
 {
   "name": "task-progress",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "types": "./types/index.d.ts",
   "userConfig": {
     "language": {
       "type": "string",
       "title": "Language",
-      "description": "auto=follow Claude Code's language setting, then the system locale (English if neither is recognized); en=English; zh-TW=繁體中文",
+      "description": "auto=follow Claude Code's language setting, then the system locale (English if neither is recognized); en=English; zh-TW=繁體中文; zh-CN=简体中文; ja=日本語; ko=한국어; es=Español; de=Deutsch; fr=Français. Only the panel and messages you see change: text only Claude reads is always English",
       "default": "auto",
       "options": [
         "auto",
         "en",
-        "zh-TW"
+        "zh-TW",
+        "zh-CN",
+        "ja",
+        "ko",
+        "es",
+        "de",
+        "fr"
       ]
     },
     "barStyle": {

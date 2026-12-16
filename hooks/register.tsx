@@ -31,7 +31,7 @@ let runSeq = 0
 const BG_MAX_MS = 6 * 60 * 60 * 1000
 
 // ---------- i18n：所有會顯示給使用者（或模型）的文字都放在這裡 ----------
-type Lang = 'en' | 'zh-TW'
+type Lang = 'en' | 'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'es' | 'de' | 'fr'
 type Strings = {
   /** 回答被中斷（或出錯、拒答）時還在進行中的任務 */
   interrupted: string
@@ -144,6 +144,201 @@ const STR: Record<Lang, Strings> = {
     saverStatus: on => `省 token 模式目前是${on ? '開' : '關'}。輸入 /task-progress saver 可${on ? '關閉' : '開啟'}。`,
     demoTitles: ['盤點資料夾', '整理檔案結構', '補上 README', '驗證結果'],
   },
+  'zh-CN': {
+    interrupted: '中断',
+    panelTitle: (d, n) => `任务进度 ${d}/${n}`,
+    allDone: '全部完成',
+    doneSummary: (n, t) => `${n} 项 · 共用时 ${t}`,
+    notFinished: n => `⚠ 还有 ${n} 项未完成`,
+    working: '处理中',
+    waitingBg: (sh, ag) => `等待后台 ${[sh ? `${sh} 个 shell` : '', ag ? `${ag} 个代理` : ''].filter(Boolean).join('、')}`,
+    hiddenEarlier: n => `… 前面还有 ${n} 个较早的任务`,
+    outside: n => `另有 ${n} 个未列出（/task-progress list）`,
+    noTasks: '当前没有任务。',
+    elapsed: t => `已 ${t}`,
+    toolsUsed: n => `${n} 个工具`,
+    took: t => `用时 ${t}`,
+    unsettled: '未结算',
+    lumped: '与上一项一起完成',
+    running: (tool, t) => `正在运行 ${tool} ${t}`,
+    sinceUpdate: n => `${n} 个工具未汇报`,
+    eta: t => `预计剩余 ~${t}`,
+    spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
+    updated: n => `已更新 ${n} 个任务`,
+    finished: items => `；完成：${items.map(i => `${i.title}（用时 ${i.took}）`).join('、')}`,
+    commandDesc: '任务进度面板：list 列出全部任务，demo 显示示例，clear 清空，saver 切换省 token 模式，saver status 查看当前是否开启',
+    cleared: '已清空任务进度。',
+    demoLoaded: '已加载示例任务，请看输入框上方。',
+    saverOn:
+      '省 token 模式：开。set_tasks 的定义不再附在每次请求中，Claude 每个对话加载一次，进度条照常工作，从下一个提问起生效。再输入一次 /task-progress saver 可关闭。',
+    saverOff:
+      '省 token 模式：关。set_tasks 的定义会附在每次请求中，从下一个提问起生效。再输入一次 /task-progress saver 可开启。',
+    saverStatus: on => `省 token 模式当前为${on ? '开' : '关'}。输入 /task-progress saver 可${on ? '关闭' : '开启'}。`,
+    demoTitles: ['盘点文件夹', '整理文件结构', '补上 README', '验证结果'],
+  },
+  ja: {
+    interrupted: '中断',
+    panelTitle: (d, n) => `タスク進捗 ${d}/${n}`,
+    allDone: 'すべて完了',
+    doneSummary: (n, t) => `${n} 件 · 所要 ${t}`,
+    notFinished: n => `⚠ ${n} 件が未完了`,
+    working: '処理中',
+    waitingBg: (sh, ag) => `バックグラウンド待ち ${[sh ? `シェル ${sh}` : '', ag ? `エージェント ${ag}` : ''].filter(Boolean).join('、')}`,
+    hiddenEarlier: n => `… 以前のタスク ${n} 件を非表示`,
+    outside: n => `ほか ${n} 件（/task-progress list）`,
+    noTasks: '現在タスクはありません。',
+    elapsed: t => `経過 ${t}`,
+    toolsUsed: n => `ツール ${n} 回`,
+    took: t => `所要 ${t}`,
+    unsettled: '未確定',
+    lumped: '上と一緒に完了',
+    running: (tool, t) => `${tool} を実行中 ${t}`,
+    sinceUpdate: n => `未報告のツール ${n} 回`,
+    eta: t => `残り約 ${t}`,
+    spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
+    updated: n => `${n} 件のタスクを更新`,
+    finished: items => `；完了：${items.map(i => `${i.title}（${i.took}）`).join('、')}`,
+    commandDesc: 'タスク進捗パネル：list で全タスクを表示、demo でサンプル表示、clear で消去、saver で token 節約モードを切り替え、saver status で現在の状態を表示',
+    cleared: 'タスク進捗を消去しました。',
+    demoLoaded: 'サンプルタスクを読み込みました。入力欄の上をご覧ください。',
+    saverOn:
+      'token 節約モード：オン。set_tasks の定義を毎回のリクエストに付けず、Claude が会話ごとに一度だけ読み込みます。進捗バーはそのまま動きます。次の質問から有効です。もう一度 /task-progress saver でオフにできます。',
+    saverOff:
+      'token 節約モード：オフ。set_tasks の定義を毎回のリクエストに付けます。次の質問から有効です。もう一度 /task-progress saver でオンにできます。',
+    saverStatus: on => `token 節約モードは現在${on ? 'オン' : 'オフ'}です。/task-progress saver で${on ? 'オフ' : 'オン'}にできます。`,
+    demoTitles: ['フォルダを確認', 'ファイルを整理', 'README を追加', '結果を検証'],
+  },
+  ko: {
+    interrupted: '중단됨',
+    panelTitle: (d, n) => `작업 진행 ${d}/${n}`,
+    allDone: '모두 완료',
+    doneSummary: (n, t) => `${n}개 · ${t} 소요`,
+    notFinished: n => `⚠ ${n}개 미완료`,
+    working: '처리 중',
+    waitingBg: (sh, ag) => `백그라운드 대기: ${[sh ? `셸 ${sh}개` : '', ag ? `에이전트 ${ag}개` : ''].filter(Boolean).join(', ')}`,
+    hiddenEarlier: n => `… 이전 작업 ${n}개 숨김`,
+    outside: n => `+${n}개 더 있음 (/task-progress list)`,
+    noTasks: '현재 작업이 없습니다.',
+    elapsed: t => `${t} 경과`,
+    toolsUsed: n => `도구 ${n}회`,
+    took: t => `${t} 소요`,
+    unsettled: '미확정',
+    lumped: '위 항목과 함께 완료',
+    running: (tool, t) => `${tool} 실행 중 ${t}`,
+    sinceUpdate: n => `업데이트 후 도구 ${n}회`,
+    eta: t => `약 ${t} 남음`,
+    spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
+    updated: n => `작업 ${n}개 업데이트됨`,
+    finished: items => `; 완료: ${items.map(i => `${i.title} (${i.took} 소요)`).join(', ')}`,
+    commandDesc: '작업 진행 패널: list는 모든 작업 표시, demo는 예시 표시, clear는 비우기, saver는 토큰 절약 모드 전환, saver status는 현재 상태 표시',
+    cleared: '작업 진행을 비웠습니다.',
+    demoLoaded: '예시 작업을 불러왔습니다. 입력창 위를 보세요.',
+    saverOn:
+      '토큰 절약 모드: 켜짐. set_tasks 정의를 매 요청에 붙이지 않고, Claude가 대화마다 한 번 불러옵니다. 진행 표시줄은 그대로 작동합니다. 다음 질문부터 적용됩니다. /task-progress saver를 다시 입력하면 꺼집니다.',
+    saverOff:
+      '토큰 절약 모드: 꺼짐. set_tasks 정의를 매 요청에 붙입니다. 다음 질문부터 적용됩니다. /task-progress saver를 다시 입력하면 켜집니다.',
+    saverStatus: on => `토큰 절약 모드는 현재 ${on ? '켜짐' : '꺼짐'}입니다. /task-progress saver로 ${on ? '끌' : '켤'} 수 있습니다.`,
+    demoTitles: ['폴더 살펴보기', '파일 정리', 'README 추가', '결과 확인'],
+  },
+  es: {
+    interrupted: 'interrumpida',
+    panelTitle: (d, n) => `Progreso de tareas ${d}/${n}`,
+    allDone: 'Todo listo',
+    doneSummary: (n, t) => `${n} tarea${n === 1 ? '' : 's'} · ${t} en total`,
+    notFinished: n => `⚠ ${n} sin terminar`,
+    working: 'Trabajando',
+    waitingBg: (sh, ag) =>
+      `Esperando: ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agente${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
+    hiddenEarlier: n => `… ${n} tarea${n === 1 ? ' anterior oculta' : 's anteriores ocultas'}`,
+    outside: n => `+${n} sin mostrar (/task-progress list)`,
+    noTasks: 'No hay tareas ahora.',
+    elapsed: t => `${t} transcurridos`,
+    toolsUsed: n => `${n} herramienta${n === 1 ? '' : 's'}`,
+    took: t => `tardó ${t}`,
+    unsettled: 'sin cerrar',
+    lumped: 'hecha junto con la anterior',
+    running: (tool, t) => `ejecutando ${tool} ${t}`,
+    sinceUpdate: n => `${n} herramienta${n === 1 ? '' : 's'} sin actualizar`,
+    eta: t => `quedan ~${t}`,
+    spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
+    updated: n => `${n} tarea${n === 1 ? ' actualizada' : 's actualizadas'}`,
+    finished: items => `; hechas: ${items.map(i => `${i.title} (tardó ${i.took})`).join(', ')}`,
+    commandDesc: 'Panel de progreso: list muestra todas las tareas, demo muestra un ejemplo, clear lo vacía, saver activa o desactiva el modo de ahorro de tokens, saver status indica si está activo',
+    cleared: 'Progreso de tareas borrado.',
+    demoLoaded: 'Tareas de ejemplo cargadas; mira encima del cuadro de texto.',
+    saverOn:
+      'Modo de ahorro de tokens: ACTIVADO. La definición de set_tasks ya no se adjunta a cada solicitud; Claude la carga una vez por conversación y la barra de progreso sigue funcionando. Se aplica desde la próxima pregunta. Ejecuta /task-progress saver otra vez para desactivarlo.',
+    saverOff:
+      'Modo de ahorro de tokens: DESACTIVADO. La definición de set_tasks se adjunta a cada solicitud. Se aplica desde la próxima pregunta. Ejecuta /task-progress saver otra vez para activarlo.',
+    saverStatus: on => `El modo de ahorro de tokens está ${on ? 'ACTIVADO' : 'DESACTIVADO'}. Ejecuta /task-progress saver para ${on ? 'desactivarlo' : 'activarlo'}.`,
+    demoTitles: ['Revisar la carpeta', 'Reorganizar los archivos', 'Añadir un README', 'Verificar el resultado'],
+  },
+  de: {
+    interrupted: 'abgebrochen',
+    panelTitle: (d, n) => `Aufgabenfortschritt ${d}/${n}`,
+    allDone: 'Alles erledigt',
+    doneSummary: (n, t) => `${n} Aufgabe${n === 1 ? '' : 'n'} · Dauer ${t}`,
+    notFinished: n => `⚠ ${n} nicht fertig`,
+    working: 'Arbeitet',
+    waitingBg: (sh, ag) =>
+      `Warte auf: ${[sh ? `${sh} Shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} Agent${ag === 1 ? '' : 'en'}` : ''].filter(Boolean).join(', ')}`,
+    hiddenEarlier: n => `… ${n} frühere Aufgabe${n === 1 ? '' : 'n'} ausgeblendet`,
+    outside: n => `+${n} nicht angezeigt (/task-progress list)`,
+    noTasks: 'Derzeit keine Aufgaben.',
+    elapsed: t => `${t} vergangen`,
+    toolsUsed: n => `${n} Tool${n === 1 ? '' : 's'}`,
+    took: t => `Dauer ${t}`,
+    unsettled: 'nicht abgeschlossen',
+    lumped: 'zusammen mit der vorigen erledigt',
+    running: (tool, t) => `${tool} läuft seit ${t}`,
+    sinceUpdate: n => `${n} Tool${n === 1 ? '' : 's'} seit Update`,
+    eta: t => `noch ~${t}`,
+    spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
+    updated: n => `${n} Aufgabe${n === 1 ? '' : 'n'} aktualisiert`,
+    finished: items => `; erledigt: ${items.map(i => `${i.title} (Dauer ${i.took})`).join(', ')}`,
+    commandDesc: 'Fortschrittsanzeige: list zeigt alle Aufgaben, demo zeigt ein Beispiel, clear leert sie, saver schaltet den Token-Sparmodus um, saver status zeigt, ob er an ist',
+    cleared: 'Aufgabenfortschritt geleert.',
+    demoLoaded: 'Beispielaufgaben geladen; schau über das Eingabefeld.',
+    saverOn:
+      'Token-Sparmodus: AN. Die Definition von set_tasks wird nicht mehr jeder Anfrage beigefügt; Claude lädt sie einmal pro Unterhaltung, und der Fortschrittsbalken funktioniert weiter. Gilt ab der nächsten Eingabe. Mit /task-progress saver wieder ausschalten.',
+    saverOff:
+      'Token-Sparmodus: AUS. Die Definition von set_tasks wird jeder Anfrage beigefügt. Gilt ab der nächsten Eingabe. Mit /task-progress saver wieder einschalten.',
+    saverStatus: on => `Der Token-Sparmodus ist ${on ? 'AN' : 'AUS'}. Mit /task-progress saver ${on ? 'ausschalten' : 'einschalten'}.`,
+    demoTitles: ['Ordner sichten', 'Dateien neu ordnen', 'README hinzufügen', 'Ergebnis prüfen'],
+  },
+  fr: {
+    interrupted: 'interrompue',
+    panelTitle: (d, n) => `Progression des tâches ${d}/${n}`,
+    allDone: 'Tout est terminé',
+    doneSummary: (n, t) => `${n} tâche${n === 1 ? '' : 's'} · durée ${t}`,
+    notFinished: n => `⚠ ${n} non terminée${n === 1 ? '' : 's'}`,
+    working: 'En cours',
+    waitingBg: (sh, ag) =>
+      `En attente : ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agent${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
+    hiddenEarlier: n => `… ${n} tâche${n === 1 ? ' précédente masquée' : 's précédentes masquées'}`,
+    outside: n => `+${n} non affichée${n === 1 ? '' : 's'} (/task-progress list)`,
+    noTasks: 'Aucune tâche pour le moment.',
+    elapsed: t => `écoulé : ${t}`,
+    toolsUsed: n => `${n} outil${n === 1 ? '' : 's'}`,
+    took: t => `durée ${t}`,
+    unsettled: 'non clôturée',
+    lumped: 'terminée avec la précédente',
+    running: (tool, t) => `${tool} en cours depuis ${t}`,
+    sinceUpdate: n => `${n} outil${n === 1 ? '' : 's'} depuis la mise à jour`,
+    eta: t => `encore ~${t}`,
+    spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
+    updated: n => `${n} tâche${n === 1 ? ' mise' : 's mises'} à jour`,
+    finished: items => `; terminées : ${items.map(i => `${i.title} (durée ${i.took})`).join(', ')}`,
+    commandDesc: 'Panneau de progression : list affiche toutes les tâches, demo montre un exemple, clear le vide, saver active ou désactive le mode économie de tokens, saver status indique s’il est actif',
+    cleared: 'Progression des tâches effacée.',
+    demoLoaded: 'Tâches d’exemple chargées ; regardez au-dessus de la zone de saisie.',
+    saverOn:
+      'Mode économie de tokens : ACTIVÉ. La définition de set_tasks n’est plus jointe à chaque requête ; Claude la charge une fois par conversation et la barre de progression continue de fonctionner. Effectif dès la prochaine question. Relancez /task-progress saver pour le désactiver.',
+    saverOff:
+      'Mode économie de tokens : DÉSACTIVÉ. La définition de set_tasks est jointe à chaque requête. Effectif dès la prochaine question. Relancez /task-progress saver pour l’activer.',
+    saverStatus: on => `Le mode économie de tokens est ${on ? 'ACTIVÉ' : 'DÉSACTIVÉ'}. Lancez /task-progress saver pour ${on ? 'le désactiver' : 'l’activer'}.`,
+    demoTitles: ['Parcourir le dossier', 'Réorganiser les fichiers', 'Ajouter un README', 'Vérifier le résultat'],
+  },
 }
 
 // 只給模型讀的文字一律用英文：不管介面是什麼語言，模型都看得懂；英文比中文、日文少一半左右的 token，
@@ -169,15 +364,24 @@ const PROMPT = {
 // 把一段文字（語言設定或 locale）對應到支援的語言；認不出來回傳 null
 function toLang(v: unknown): Lang | null {
   if (typeof v !== 'string' || v.trim() === '') return null
-  if (/繁|台灣|臺灣|traditional|^zh[-_]?(tw|hk|mo|hant)/i.test(v.trim())) return 'zh-TW'
-  if (/^en|english|英文/i.test(v.trim())) return 'en'
+  const s = v.trim()
+  if (/繁|台灣|臺灣|traditional|^zh[-_]?(tw|hk|mo|hant)/i.test(s)) return 'zh-TW'
+  // 簡體：明說簡體，或只說「中文／Chinese／zh」沒說繁體
+  if (/简|簡|simplified|^zh([-_.]|$)|^chinese$|^中文$/i.test(s)) return 'zh-CN'
+  // 語言設定可能是語言名（日本語、Deutsch…）或 locale（ja_JP.UTF-8、de-DE…）
+  if (/^ja([-_.]|$)|japanese|日本語/i.test(s)) return 'ja'
+  if (/^ko([-_.]|$)|korean|한국어/i.test(s)) return 'ko'
+  if (/^es([-_.]|$)|spanish|español|espanol/i.test(s)) return 'es'
+  if (/^de([-_.]|$)|german|deutsch/i.test(s)) return 'de'
+  if (/^fr([-_.]|$)|french|français|francais/i.test(s)) return 'fr'
+  if (/^en|english|英文/i.test(s)) return 'en'
   return null
 }
 
 // 決定介面語言：外掛設定 language（en / zh-TW）優先；auto 時依序看
 // Claude Code 自己的語言設定、環境變數 LC_ALL / LC_MESSAGES / LANG、系統 locale；都沒有就用英文
 async function resolveLang($: EngineInterface, pref: unknown): Promise<Lang> {
-  if (pref === 'en' || pref === 'zh-TW') return pref
+  if (typeof pref === 'string' && Object.prototype.hasOwnProperty.call(STR, pref)) return pref as Lang
   try {
     const row = (await $.config.list()).find(r => r.key === 'language' || r.key === 'responseLanguage')
     if (typeof row?.value === 'string' && row.value.trim() !== '') return toLang(row.value) ?? 'en'
@@ -813,7 +1017,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
 }
 
 type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean }
-// language 選項（auto / en / zh-TW）不在 Style 裡：它由 resolveLang 處理
+// language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
   return typeof v === 'string' && allowed.includes(v) ? v : fallback
