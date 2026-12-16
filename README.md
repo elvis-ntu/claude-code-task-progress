@@ -101,6 +101,11 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 
 > Progress only updates when Claude reports it. A single long-running step (for example writing one huge file) leaves the number where it is until the step finishes, then it jumps. That is accurate, not a hang; the "Working" row at the bottom keeps showing elapsed seconds to prove it is still running. The finer the steps and the more often Claude reports, the smoother the bar.
 
+> A step's time runs from when it turns in_progress until Claude reports it done. If Claude misses an update, that time is charged to the step before, so since 0.2.16:
+> - once a tool has run for more than 10 seconds, the "Working" row says "running Bash 2m10s", so you can see where the time actually goes;
+> - a task marked done without going through in_progress, in the same update as the one above, shows "done with the one above" instead of a fake `0s`;
+> - in those cases, and when more than a minute and some tool calls have passed since the last update, the `set_tasks` result reminds Claude to put the update first in the batch that starts a step.
+
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
 `set_tasks` **requires** `total` and `done` for in-progress tasks, so Claude must count the total (files, steps, items) before starting. If it can't be counted, the work has to be split into countable sub-steps first. `total` must count units Claude finishes and reports one by one: a step done in one tool call (writing a script that will later process 22 files) is `1`, not `22`, or it will sit at `0/22` and then jump to 100%.
@@ -245,7 +250,7 @@ This plugin has very little effect on Claude's token usage. Below, "measured" an
 |---|---|---|---|
 | The `set_tasks` tool definition | every request | about **273** | **Measured**: the MCP tools row in `/context` |
 | The `track-progress` skill's entry in the skill list | every request | about 70 to 100 | **Estimated**: `/context` does not list it separately; inferred from the average of the other skills. Its full text (about 200) is sent only if Claude loads it |
-| The fixed reminder attached to your prompt | once per prompt you send | about 150 to 220 in Traditional Chinese; about 110 to 130 in English | **Estimated**: the Chinese version is about 200 characters (about 150 of them Chinese), the English one about 90 words (the staged-reporting guidance was added in 0.2.8), not verified with a token counter. Not sent in saver mode or for slash commands |
+| The fixed reminder attached to your prompt | once per prompt you send | about 200 to 290 in Traditional Chinese; about 150 to 170 in English | **Estimated**: the Chinese version is about 270 characters (about 200 of them Chinese), the English one about 120 words (the staged-reporting guidance was added in 0.2.8, "set_tasks first in the batch" in 0.2.16), not verified with a token counter. Not sent in saver mode or for slash commands |
 | Claude calling `set_tasks` to report progress | once per report | about 150 to 300 | **Estimated**: not verified with a token counter |
 
 **What costs nothing (0 tokens):** progress bars, animation, timers, spinner progress, styles and themes all run locally on screen and are never sent to the model. Reading task lists from `update_plan`, `TodoWrite` or `TaskCreate`/`TaskUpdate` is free too: those tools are already in the tool list, and the mod only uses the titles and statuses they already created.
@@ -254,7 +259,7 @@ This plugin has very little effect on Claude's token usage. Below, "measured" an
 
 ```
 requests × (273 + 70~100)   tool definition + skill entry
-+ prompts  × 110~220      fixed reminder
++ prompts  × 150~290      fixed reminder
 + reports  × 150~300        set_tasks calls
 ```
 
@@ -264,9 +269,9 @@ requests × (273 + 70~100)   tool definition + skill entry
 |---|---|---|
 | Tool definition | 10 × 273 | 2,730 |
 | Skill entry | 10 × 70 to 100 | 700 to 1,000 |
-| Fixed reminder | 1 × 110 to 220 | 110 to 220 |
+| Fixed reminder | 1 × 150 to 290 | 150 to 290 |
 | Progress reports | 6 × 150 to 300 | 900 to 1,800 |
-| **Total** | | **about 4,400 to 5,800 (roughly 5,000)** |
+| **Total** | | **about 4,500 to 5,800 (roughly 5,000)** |
 
 Only the 2,730 for the tool definition is measured; the rest are estimates. Two caveats: with prompt caching on, the repeated parts (tool definition, skill entry) are mostly billed at the cheaper cached rate; and text added to the conversation (the reminder, each report) is read again by every later request as part of the history, usually at the cached rate, which this example does not multiply out. Since each request already carries tens to hundreds of thousands of tokens of conversation, the fixed 273 + skill entry is roughly 0.1% of it.
 

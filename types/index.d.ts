@@ -1,6 +1,12 @@
 /** A background job the main session is waiting on (a background shell or agent) */
 export type BackgroundJob = { id: string; kind: 'shell' | 'agent'; since: number }
 
+/** A tool the main session is running right now (shown once it has run a while) */
+export type RunningTool = { id: number; tool: string; since: number }
+
+/** When set_tasks was last called, and how many tools ran since */
+export type LastUpdate = { at: number | null; tools: number }
+
 export type ProgressTask = {
   id?: string
   /** Real progress 0-99; only present for an in-progress task that reported counts */
@@ -14,6 +20,8 @@ export type ProgressTask = {
   doneAt: number | null
   /** Set at the end of a turn for a task that never started: the model forgot to report it */
   unsettled?: boolean
+  /** Completed in the same update as another task (or without going through in_progress): no timing of its own */
+  lumped?: boolean
 }
 
 declare module 'claude-code' {
@@ -24,6 +32,8 @@ declare module 'claude-code' {
       tick: number
       toolCount: number
       background: BackgroundJob[]
+      running: RunningTool[]
+      lastUpdate: LastUpdate
     }
   }
 }

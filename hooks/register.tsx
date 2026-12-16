@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface, Register, SvgProps, ToolSpec } from 'claude-code'
 
-import type { BackgroundJob, ProgressTask } from '../types'
+import type { BackgroundJob, LastUpdate, ProgressTask, RunningTool } from '../types'
 
 const tasksAtom = atom({ plugin: 'task-progress', key: 'tasks' } as const, [] as ProgressTask[])
 // 本輪（一次提問到回答結束）開始的時間；沒有在處理時為 null
@@ -14,6 +14,15 @@ const tickAtom = atom({ plugin: 'task-progress', key: 'tick' } as const, 0)
 const toolCountAtom = atom({ plugin: 'task-progress', key: 'toolCount' } as const, 0)
 // 主對話正在等的背景工作（背景 shell、背景代理）：回答結束後仍要讓跑馬燈繼續動，直到收到完成通知
 const bgAtom = atom({ plugin: 'task-progress', key: 'background' } as const, [] as BackgroundJob[])
+// 主對話正在跑的工具（開始時間）：跑超過 RUNNING_SHOW_MS 就在工作列顯示「正在跑 Bash 2m10s」，
+// 模型漏報進度時，面板照樣看得出時間花在哪裡
+const runningAtom = atom({ plugin: 'task-progress', key: 'running' } as const, [] as RunningTool[])
+const RUNNING_SHOW_MS = 10_000
+// 上一次 set_tasks 的時間與之後跑了幾個工具：拿來提醒模型「這段時間全算在剛完成的那一項」
+const lastUpdateAtom = atom({ plugin: 'task-progress', key: 'lastUpdate' } as const, { at: null, tools: 0 } as LastUpdate)
+// 上次回報到現在超過這麼久、又跑過工具，就在 set_tasks 的結果裡提醒
+const GAP_WARN_MS = 60_000
+let runSeq = 0
 // 背景工作最多記多久：漏接完成通知時的保險，超過就不再顯示
 const BG_MAX_MS = 6 * 60 * 60 * 1000
 
@@ -43,6 +52,14 @@ type Strings = {
   took: (t: string) => string
   /** 回答結束時仍沒開始的任務 */
   unsettled: string
+  /** 跟別的任務在同一次回報裡一起完成，沒有自己的計時 */
+  lumped: string
+  /** 工作列：某個工具已經跑了一陣子 */
+  running: (tool: string, t: string) => string
+  /** 回報給模型：這幾項沒有自己的計時（沒經過進行中、或同一次一起完成） */
+  lumpWarn: (titles: string[]) => string
+  /** 回報給模型：上次回報到現在很久、跑了很多工具，全算在剛完成的那一項 */
+  gapWarn: (title: string, t: string, n: number) => string
   eta: (t: string) => string
   /** 內建轉圈提示後面接的任務進度 */
   spinner: (done: number, total: number, cur?: { done: number; total: number }) => string
@@ -63,7 +80,7 @@ type Strings = {
 const STR: Record<Lang, Strings> = {
   en: {
     guide:
-      'Whenever this reply will use any tool, first count the total amount of work, then report progress with mcp__task-progress__set_tasks (not update_plan), even for a single step. List the whole task in one call. After each step finishes, update it (mark that step completed and the next one in_progress, with total and done) by attaching the call to your next tool calls in the same turn, so the bar keeps moving without an extra turn; never send a call on its own just to update, and never leave the steps unreported until the end.',
+      'Whenever this reply will use any tool, first count the total amount of work, then report progress with mcp__task-progress__set_tasks (not update_plan), even for a single step. List the whole task in one call. After each step finishes, update it (mark that step completed and the next one in_progress, with total and done) by attaching the call to your next tool calls in the same turn, so the bar keeps moving without an extra turn; never send a call on its own just to update, and never leave the steps unreported until the end. Put set_tasks first in each batch: every batch that starts a new step must carry it, especially before anything that may run long (builds, tests, checks), or that time is charged to the step before.',
     panelTitle: (d, n) => `Task progress ${d}/${n}`,
     allDone: 'All done',
     doneSummary: (n, t) => `${n} task${n === 1 ? '' : 's'} · took ${t}`,
@@ -78,6 +95,12 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} tool${n === 1 ? '' : 's'}`,
     took: t => `took ${t}`,
     unsettled: 'not settled',
+    lumped: 'done with the one above',
+    running: (tool, t) => `running ${tool} ${t}`,
+    lumpWarn: titles =>
+      ` ⚠ No timing of their own (marked completed without going through in_progress, or several completed at once): ${titles.join(', ')}. Update set_tasks in the very next batch after each step, as the first call in that batch.`,
+    gapWarn: (title, t, n) =>
+      ` ⚠ ${t} and ${n} tool call(s) since the previous update were all charged to "${title}". If some of them belonged to the next step, that update was missed: put set_tasks first in the batch that starts a step.`,
     eta: t => `~${t} left`,
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
     updated: n => `Updated ${n} task${n === 1 ? '' : 's'}`,
@@ -96,7 +119,7 @@ const STR: Record<Lang, Strings> = {
   },
   'zh-TW': {
     guide:
-      '只要這次回答會用到工具，就先數出總量，並用 mcp__task-progress__set_tasks 回報進度（不要用 update_plan）；一個步驟也要回報。一次呼叫就把整個任務的步驟列完；之後每完成一個步驟，就把它標成完成、下一步標成進行中（附 total 與 done），並附在下一批工具的同一個回合送出，進度才會一路前進又不多花回合；不要為了更新而單獨佔一個回合，也不要拖到最後才一次回報。',
+      '只要這次回答會用到工具，就先數出總量，並用 mcp__task-progress__set_tasks 回報進度（不要用 update_plan）；一個步驟也要回報。一次呼叫就把整個任務的步驟列完；之後每完成一個步驟，就把它標成完成、下一步標成進行中（附 total 與 done），並附在下一批工具的同一個回合送出，進度才會一路前進又不多花回合；不要為了更新而單獨佔一個回合，也不要拖到最後才一次回報。set_tasks 放在那一批的第一個：每一批只要開始新的步驟就一定要帶，尤其是可能跑很久的編譯、測試、檢查之前，不然那段時間會算到上一步頭上。',
     panelTitle: (d, n) => `任務進度 ${d}/${n}`,
     allDone: '全部完成',
     doneSummary: (n, t) => `${n} 項 · 共用 ${t}`,
@@ -110,6 +133,12 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} 個工具`,
     took: t => `用 ${t}`,
     unsettled: '未結算',
+    lumped: '和上一項一起完成',
+    running: (tool, t) => `正在跑 ${tool} ${t}`,
+    lumpWarn: titles =>
+      ` ⚠ 這幾項沒有自己的計時（沒經過進行中就標完成，或同一次一起完成）：${titles.join('、')}。每做完一步，就在下一批工具裡第一個呼叫 set_tasks。`,
+    gapWarn: (title, t, n) =>
+      ` ⚠ 上次回報到現在的 ${t}、${n} 個工具都算在「${title}」。如果其中有屬於下一步的，就是漏報了：開始新的一步時，set_tasks 要放在那一批的第一個。`,
     eta: t => `預估剩餘 ~${t}`,
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `已更新 ${n} 個任務`,
@@ -186,6 +215,7 @@ export const register: Register = (on, options) => {
     }
     if (kind === 'scheduled-trigger' || kind === 'peer' || kind === 'peer-send-message') return next(e)
     await update($, tasksAtom, () => [])
+    await update($, lastUpdateAtom, () => ({ at: null, tools: 0 }))
     // 在提問旁邊附一句固定提醒（只給模型看；不讀也不改使用者輸入的文字）。
     // 斜線指令、系統產生的提問、省 token 模式都不附
     if (e.command || e.isMeta || (await $.store.get('tokenSaver')) === true) return next(e)
@@ -198,6 +228,7 @@ export const register: Register = (on, options) => {
       const at = await $.clock.now()
       await update($, turnAtom, () => at)
       await update($, toolCountAtom, () => 0)
+      await update($, runningAtom, () => [])
     }
     return next(e)
   })
@@ -319,10 +350,27 @@ export const register: Register = (on, options) => {
 
   // 同一個 mod 不能註冊兩個沒帶 matcher 的 on('tool.call')，所以計數也併在這裡
   on('tool.call', async ($, e, next) => {
-    if ((e.tool as string) !== 'mcp__task-progress__set_tasks') await update($, toolCountAtom, n => n + 1)
+    const isSet = (e.tool as string) === 'mcp__task-progress__set_tasks'
+    const main = e.agentId === undefined
+    if (!isSet) {
+      await update($, toolCountAtom, n => n + 1)
+      if (main) await update($, lastUpdateAtom, u => ({ ...u, tools: u.tools + 1 }))
+    }
+    // 主對話正在跑的工具記下開始時間，跑完拿掉（工作列顯示「正在跑 Bash 2m10s」）
+    const run = async (ev: typeof e) => {
+      if (isSet || !main) return next(ev)
+      const id = ++runSeq
+      const since = await $.clock.now()
+      await update($, runningAtom, prev => [...prev, { id, tool: String(e.tool), since }])
+      try {
+        return await next(ev)
+      } finally {
+        await update($, runningAtom, prev => prev.filter(r => r.id !== id))
+      }
+    }
     // 背景工作：主對話的背景 shell／背景代理記下來；TaskStop 停掉的拿掉
-    if ((e.agentId === undefined) && (e.tool === 'Bash' || e.tool === 'Agent' || e.tool === 'TaskStop')) {
-      const ran = await next(e)
+    if (main && (e.tool === 'Bash' || e.tool === 'Agent' || e.tool === 'TaskStop')) {
+      const ran = await run(e)
       if (ran.deny !== undefined || ran.isError === true) return ran
       const r = ran.result as { backgroundTaskId?: string; status?: string; agentId?: string }
       const at = await $.clock.now()
@@ -339,7 +387,7 @@ export const register: Register = (on, options) => {
       return ran
     }
     if ((e.tool as string) === 'mcp__ccd_turn__update_plan') {
-      const ran = await next(e)
+      const ran = await run(e)
       if (ran.deny !== undefined || ran.isError === true) return ran
       const plan = e as unknown as { items?: { content?: string; status?: string }[] }
       const items = (plan.items ?? []).filter(i => typeof i.content === 'string' && i.content !== '')
@@ -360,7 +408,7 @@ export const register: Register = (on, options) => {
       )
       return ran
     }
-    if ((e.tool as string) !== 'mcp__task-progress__set_tasks') return next(e)
+    if (!isSet) return run(e)
     const input = e as unknown as {
       tasks?: { title: string; status: ProgressTask['status']; total?: number; done?: number }[]
       reset?: boolean
@@ -375,38 +423,55 @@ export const register: Register = (on, options) => {
     const now = await $.clock.now()
     // 這次呼叫裡剛變成完成的任務與耗時，附在工具結果後面
     const finished: { title: string; ms: number }[] = []
+    // 沒有自己計時的任務（和別的任務同一次完成）：面板寫「和上一項一起完成」，不顯示假的 0s
+    const lumped: string[] = []
     const turnStart = (await read($, turnAtom)) ?? now
+    const lastUpd = await read($, lastUpdateAtom)
     await update($, tasksAtom, prev => {
       finished.length = 0
+      lumped.length = 0
       const out: ProgressTask[] = input.reset ? [] : [...prev]
       for (const t of list) {
         const idx = out.findIndex(p => p.title === t.title)
         let old = idx >= 0 ? out[idx] : undefined
-        // 沒經過「進行中」就直接完成：開始時間補成上一個完成任務的完成時間（沒有就用本輪開始），避免耗時變成 0s
+        // 沒經過「進行中」就直接完成：開始時間補成上一個完成任務的完成時間（沒有就用本輪開始）
+        let isLumped = false
         if (t.status === 'completed' && !old?.startedAt) {
           const prevDone = out.reduce((m, p) => (p.doneAt !== null && p.title !== t.title ? Math.max(m, p.doneAt) : m), 0)
           const start = Math.min(prevDone > 0 ? prevDone : turnStart, now)
+          // 補出來的開始時間就是現在（同一次回報裡前一項剛完成）：這一項其實沒有計時
+          isLumped = old?.status !== 'completed' && now - start < 1000
           old = { title: t.title, status: old?.status ?? 'pending', startedAt: start, doneAt: null }
         }
-        if (t.status === 'completed' && old && old.status !== 'completed' && old.startedAt) {
+        if (isLumped) {
+          lumped.push(t.title)
+        } else if (t.status === 'completed' && old && old.status !== 'completed' && old.startedAt) {
           finished.push({ title: t.title, ms: now - old.startedAt })
         }
         const counted = t.status === 'in_progress' && typeof t.total === 'number' && typeof t.done === 'number'
         const pct = counted ? Math.min(99, Math.round(((t.done ?? 0) / (t.total ?? 1)) * 100)) : undefined
+        const keepLumped = t.status === 'completed' && (isLumped || (old?.lumped === true && old.status === 'completed'))
         const item: ProgressTask = {
           title: t.title,
           status: t.status,
-          startedAt: t.status === 'pending' ? null : (old?.startedAt ?? now),
+          startedAt: t.status === 'pending' || keepLumped ? null : (old?.startedAt ?? now),
           doneAt: t.status === 'completed' ? (old?.doneAt ?? now) : null,
           ...(pct === undefined ? {} : { pct, done: t.done, total: t.total }),
+          ...(keepLumped ? { lumped: true } : {}),
         }
         if (idx >= 0) out[idx] = item
         else out.push(item)
       }
       return out
     })
+    await update($, lastUpdateAtom, () => ({ at: now, tools: 0 }))
     const s = await getS($, options?.language)
-    const text = s.updated(list.length) + (finished.length ? s.finished(finished.map(f => ({ title: f.title, took: fmt(f.ms) }))) : '')
+    let text = s.updated(list.length) + (finished.length ? s.finished(finished.map(f => ({ title: f.title, took: fmt(f.ms) }))) : '')
+    if (lumped.length) text += s.lumpWarn(lumped)
+    // 上次回報到現在很久又跑過工具：那段時間全算在剛完成的第一項，提醒模型是不是漏報了
+    if (finished.length && lastUpd.at !== null && lastUpd.tools > 0 && now - lastUpd.at > GAP_WARN_MS) {
+      text += s.gapWarn(finished[0]!.title, fmt(now - lastUpd.at), lastUpd.tools)
+    }
     return { result: text, text }
   })
 
@@ -449,6 +514,9 @@ export const register: Register = (on, options) => {
     const tick = await read($, tickAtom)
     const toolN = await read($, toolCountAtom)
     const now0 = await $.clock.now()
+    // 跑超過 RUNNING_SHOW_MS 的工具：挑最早開始的那個顯示在工作列（MCP 工具只留最後一段名字）
+    const longRun = (await read($, runningAtom)).filter(r => now0 - r.since >= RUNNING_SHOW_MS).sort((a, b) => a.since - b.since)[0]
+    const runTxt = longRun ? ` · ${(await getS($, options?.language)).running(longRun.tool.split('__').pop() ?? longRun.tool, fmt(now0 - longRun.since))}` : ''
     const bg = style.working ? (await read($, bgAtom)).filter(j => now0 - j.since < BG_MAX_MS) : []
     // 回答結束但還在等背景工作：照樣顯示跑馬燈，秒數從最早的背景工作開始算
     const allCompleted = tasks.length > 0 && tasks.every(t => t.status === 'completed')
@@ -626,7 +694,7 @@ export const register: Register = (on, options) => {
           <Box width={5} flexShrink={0}>
             <Text bold>—</Text>
           </Box>
-          <Text dimColor wrap="truncate-end">{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}`}</Text>
+          <Text dimColor wrap="truncate-end">{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}${waiting ? '' : runTxt}`}</Text>
         </Box>
       )
     if (tasks.length === 0) return <Box flexDirection="column" paddingX={1}>{workingRow}</Box>
@@ -739,6 +807,7 @@ function rowTime(t: ProgressTask, now: number, s: Strings): string {
     return `${n}${s.elapsed(fmt(now - t.startedAt))}`
   }
   if (t.status === 'completed' && t.startedAt && t.doneAt) return s.took(fmt(t.doneAt - t.startedAt))
+  if (t.status === 'completed' && t.lumped) return s.lumped
   if (t.unsettled) return s.unsettled
   return ''
 }
