@@ -33,10 +33,6 @@ const BG_MAX_MS = 6 * 60 * 60 * 1000
 // ---------- i18n：所有會顯示給使用者（或模型）的文字都放在這裡 ----------
 type Lang = 'en' | 'zh-TW'
 type Strings = {
-  /** 附在每個提問旁邊的提醒（只給模型看；越短越好：它每問一次就在對話裡多留一份，細節放工具說明） */
-  guide: string
-  /** 省 token 模式時接在 guide 後面：set_tasks 是延遲載入的工具，要先用 ToolSearch 載入 */
-  guideSaver: string
   /** 回答被中斷（或出錯、拒答）時還在進行中的任務 */
   interrupted: string
   panelTitle: (done: number, total: number) => string
@@ -66,19 +62,12 @@ type Strings = {
   running: (tool: string, t: string) => string
   /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
   sinceUpdate: (n: number) => string
-  /** 附在工具結果後給模型看：太久沒回報進度 */
-  nudge: (title: string, n: number, t: string, cur: string) => string
-  /** 回報給模型：這幾項沒有自己的計時（沒經過進行中、或同一次一起完成） */
-  lumpWarn: (titles: string[]) => string
-  /** 回報給模型：上次回報到現在很久、跑了很多工具，全算在剛完成的那一項 */
-  gapWarn: (title: string, t: string, n: number) => string
   eta: (t: string) => string
   /** 內建轉圈提示後面接的任務進度 */
   spinner: (done: number, total: number, cur?: { done: number; total: number }) => string
   updated: (n: number) => string
   /** 接在 updated 後面：這次剛完成的任務與耗時 */
   finished: (items: { title: string; took: string }[]) => string
-  denyInProgress: (title: string) => string
   commandDesc: string
   cleared: string
   demoLoaded: string
@@ -91,9 +80,6 @@ type Strings = {
 
 const STR: Record<Lang, Strings> = {
   en: {
-    guide:
-      'If this reply uses tools, list the whole task with mcp__task-progress__set_tasks first (not update_plan), then make set_tasks the first call of every batch that starts a new step; never spend a turn on it alone. Writing the reply is not a step: when the reply ends, the in-progress step completes by itself.',
-    guideSaver: ' (set_tasks is deferred: load it once with ToolSearch "select:mcp__task-progress__set_tasks".)',
     interrupted: 'interrupted',
     panelTitle: (d, n) => `Task progress ${d}/${n}`,
     allDone: 'All done',
@@ -112,17 +98,10 @@ const STR: Record<Lang, Strings> = {
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
     sinceUpdate: n => `${n} tool${n === 1 ? '' : 's'} since update`,
-    nudge: (title, n, t, cur) =>
-      `[task-progress] ${n} tools and ${t} without set_tasks; the panel looks stuck on "${title}" at ${cur}. Make set_tasks first in your next batch: move done forward or start the next step (for a long step, set total to parts you finish one by one).`,
-    lumpWarn: titles => ` ⚠ No timing of their own: ${titles.join(', ')}. Update each step first in the next batch.`,
-    gapWarn: (title, t, n) =>
-      ` ⚠ ${t} and ${n} tool(s) all went to "${title}"; if some belonged to the next step, put set_tasks first in the batch that starts it.`,
     eta: t => `~${t} left`,
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
     updated: n => `Updated ${n} task${n === 1 ? '' : 's'}`,
     finished: items => `; done: ${items.map(i => `${i.title} (took ${i.took})`).join(', ')}`,
-    denyInProgress: title =>
-      `"${title}" is in_progress, so it must also report total (how many items in all, at least 1) and done (how many are finished, 0 to total). Count the work first, then call again.`,
     commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode, saver status shows whether it is on',
     cleared: 'Task progress cleared.',
     demoLoaded: 'Sample tasks loaded; look above the prompt.',
@@ -134,9 +113,6 @@ const STR: Record<Lang, Strings> = {
     demoTitles: ['Survey the folder', 'Reorganize the files', 'Add a README', 'Verify the result'],
   },
   'zh-TW': {
-    guide:
-      '這次回答用到工具，就先用 mcp__task-progress__set_tasks 列出整個任務的步驟（不要用 update_plan），之後每一批開始新步驟的工具，都把 set_tasks 放第一個；不要單獨佔一個回合。寫回覆不算一步：回答結束時，進行中的那步會自動完成。',
-    guideSaver: '（set_tasks 是延遲載入的工具：先用 ToolSearch "select:mcp__task-progress__set_tasks" 載入一次。）',
     interrupted: '中斷',
     panelTitle: (d, n) => `任務進度 ${d}/${n}`,
     allDone: '全部完成',
@@ -154,16 +130,10 @@ const STR: Record<Lang, Strings> = {
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
     sinceUpdate: n => `${n} 個工具未回報`,
-    nudge: (title, n, t, cur) =>
-      `[task-progress] 已 ${n} 個工具、${t} 沒更新，面板看起來卡在「${title}」${cur}。下一批第一個呼叫 set_tasks：推進 done 或換下一步（這步很長就把 total 改成逐件做完的份數）。`,
-    lumpWarn: titles => ` ⚠ 沒有各自的計時：${titles.join('、')}。每步做完，在下一批第一個更新。`,
-    gapWarn: (title, t, n) => ` ⚠ 這 ${t}、${n} 個工具都算進「${title}」；有屬於下一步的，就把 set_tasks 放在那批第一個。`,
     eta: t => `預估剩餘 ~${t}`,
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `已更新 ${n} 個任務`,
     finished: items => `；完成：${items.map(i => `${i.title}（用 ${i.took}）`).join('、')}`,
-    denyInProgress: title =>
-      `「${title}」是進行中，必須同時回報 total（總共幾件，至少 1）與 done（已完成幾件，0 到 total）。請先把工作量數出來再呼叫。`,
     commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式，saver status 查看目前開或關',
     cleared: '已清空任務進度。',
     demoLoaded: '已載入範例任務，請看輸入框上方。',
@@ -174,6 +144,26 @@ const STR: Record<Lang, Strings> = {
     saverStatus: on => `省 token 模式目前是${on ? '開' : '關'}。輸入 /task-progress saver 可${on ? '關閉' : '開啟'}。`,
     demoTitles: ['盤點資料夾', '整理檔案結構', '補上 README', '驗證結果'],
   },
+}
+
+// 只給模型讀的文字一律用英文：不管介面是什麼語言，模型都看得懂；英文比中文、日文少一半左右的 token，
+// 而提醒每問一次就在對話裡多留一份。介面語言照 STR；任務標題由模型照它回覆的語言寫（工具說明裡要求）
+const PROMPT = {
+  /** 附在每個提問旁邊的提醒（越短越好：它每問一次就在對話裡多留一份，細節放工具說明） */
+  guide:
+    'If this reply uses tools, list the whole task with mcp__task-progress__set_tasks first (not update_plan), then make set_tasks the first call of every batch that starts a new step; never spend a turn on it alone. Writing the reply is not a step: when the reply ends, the in-progress step completes by itself.',
+  /** 省 token 模式時接在 guide 後面：set_tasks 是延遲載入的工具，要先用 ToolSearch 載入 */
+  guideSaver: ' (set_tasks is deferred: load it once with ToolSearch "select:mcp__task-progress__set_tasks".)',
+  /** 附在工具結果後：太久沒回報進度 */
+  nudge: (title: string, n: number, t: string, cur: string) =>
+    `[task-progress] ${n} tools and ${t} without set_tasks; the panel looks stuck on "${title}" at ${cur}. Make set_tasks first in your next batch: move done forward or start the next step (for a long step, set total to parts you finish one by one).`,
+  /** 接在 set_tasks 結果後：這幾項沒有自己的計時（沒經過進行中、或同一次一起完成） */
+  lumpWarn: (titles: string[]) => ` ⚠ No timing of their own: ${titles.join(', ')}. Update each step first in the next batch.`,
+  /** 接在 set_tasks 結果後：上次回報到現在很久、跑了很多工具，全算在剛完成的那一項 */
+  gapWarn: (title: string, t: string, n: number) =>
+    ` ⚠ ${t} and ${n} tool(s) all went to "${title}"; if some belonged to the next step, put set_tasks first in the batch that starts it.`,
+  denyInProgress: (title: string) =>
+    `"${title}" is in_progress, so it must also report total (how many items in all, at least 1) and done (how many are finished, 0 to total). Count the work first, then call again.`,
 }
 
 // 把一段文字（語言設定或 locale）對應到支援的語言；認不出來回傳 null
@@ -238,9 +228,8 @@ export const register: Register = (on, options) => {
     // 在提問旁邊附一句固定提醒（只給模型看；不讀也不改使用者輸入的文字）。斜線指令、系統產生的提問不附。
     // 省 token 模式也附（沒有提醒，模型常常不回報，面板就空了）：只多一句「工具要先載入」
     if (e.command || e.isMeta) return next(e)
-    const s = await getS($, options?.language)
     const saver = (await $.store.get('tokenSaver')) === true
-    return next({ ...e, context: [...(e.context ?? []), saver ? s.guide + s.guideSaver : s.guide] })
+    return next({ ...e, context: [...(e.context ?? []), saver ? PROMPT.guide + PROMPT.guideSaver : PROMPT.guide] })
   })
 
   // 一輪處理的開始與結束（只看主對話，不看子代理）
@@ -403,7 +392,7 @@ export const register: Register = (on, options) => {
       if (!(lu.tools >= NUDGE_TOOLS || (at - lu.at >= NUDGE_MS && lu.tools >= NUDGE_MIN_TOOLS))) return ran
       await update($, lastUpdateAtom, u => ({ ...u, nudged: true }))
       const shown = cur.total !== undefined && cur.done !== undefined ? `${cur.done}/${cur.total}` : `${cur.pct ?? 0}%`
-      const note = (await getS($, options?.language)).nudge(cur.title, lu.tools, fmt(at - lu.at), shown)
+      const note = PROMPT.nudge(cur.title, lu.tools, fmt(at - lu.at), shown)
       return { ...ran, context: [...(ran.context ?? []), note] }
     }
     // 背景工作：主對話的背景 shell／背景代理記下來；TaskStop 停掉的拿掉
@@ -456,7 +445,7 @@ export const register: Register = (on, options) => {
       t => t.status === 'in_progress' && !(typeof t.total === 'number' && t.total >= 1 && typeof t.done === 'number' && t.done >= 0 && t.done <= t.total),
     )
     if (bad) {
-      return { deny: (await getS($, options?.language)).denyInProgress(bad.title) }
+      return { deny: PROMPT.denyInProgress(bad.title) }
     }
     const now = await $.clock.now()
     // 這次呼叫裡剛變成完成的任務與耗時，附在工具結果後面
@@ -505,10 +494,10 @@ export const register: Register = (on, options) => {
     await update($, lastUpdateAtom, () => ({ at: now, tools: 0 }))
     const s = await getS($, options?.language)
     let text = s.updated(list.length) + (finished.length ? s.finished(finished.map(f => ({ title: f.title, took: fmt(f.ms) }))) : '')
-    if (lumped.length) text += s.lumpWarn(lumped)
+    if (lumped.length) text += PROMPT.lumpWarn(lumped)
     // 上次回報到現在很久又跑過工具：那段時間全算在剛完成的第一項，提醒模型是不是漏報了
     if (finished.length && lastUpd.at !== null && lastUpd.tools > 0 && now - lastUpd.at > GAP_WARN_MS) {
-      text += s.gapWarn(finished[0]!.title, fmt(now - lastUpd.at), lastUpd.tools)
+      text += PROMPT.gapWarn(finished[0]!.title, fmt(now - lastUpd.at), lastUpd.tools)
     }
     return { result: text, text }
   })
@@ -983,7 +972,7 @@ function svgBar(kind: string, pct: number, c: string, st: Status, dashed: boolea
   )
 }
 
-// 附在每個提問旁邊的提醒在 STR 裡的 guide（越短越省 token；total/done 是 set_tasks 的必填欄位，工具定義會要求，這裡不重複）
+// 附在每個提問旁邊的提醒在 PROMPT.guide（越短越省 token；total/done 是 set_tasks 的必填欄位，工具定義會要求，這裡不重複）
 
 // set_tasks 的工具定義；isDeferred=true 時只有名字在每次請求裡，要用時才由 ToolSearch 載入
 function toolSpec(isDeferred: boolean): ToolSpec {
@@ -995,7 +984,8 @@ function toolSpec(isDeferred: boolean): ToolSpec {
         + 'In-progress tasks require total and done (count the work first); percent = done/total. '
         + 'total counts units you will finish and report one by one within this task; work done in one tool call (writing one file, running one script) is total 1, not the number of items it handles. '
         + 'List all steps in the first call. When a step finishes, mark it completed and the next in_progress as the first call of the next tool batch (same turn: a call alone costs a whole turn). '
-        + 'Do not list writing the reply as a step and do not send a final update: when the reply ends, the in-progress task is completed automatically.',
+        + 'Do not list writing the reply as a step and do not send a final update: when the reply ends, the in-progress task is completed automatically. '
+        + 'Write titles in the language you reply in: the user reads them.',
       isDeferred,
       inputSchema: {
         type: 'object',

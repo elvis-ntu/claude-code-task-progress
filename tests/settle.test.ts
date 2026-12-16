@@ -65,3 +65,20 @@ test('token-saver mode still attaches the reminder, plus how to load the tool', 
   expect(ctx.join('')).toContain('set_tasks')
   expect(ctx.join('')).not.toContain('ToolSearch')
 })
+
+// 只給模型讀的提醒一律英文（省 token）；介面語言設繁中也一樣，面板文字才照語言
+test('the reminder is English even when the panel is Traditional Chinese', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  let ctx: readonly string[] = []
+  on('prompt.submit', (_: unknown, e: { text: string; context?: readonly string[] }) => {
+    ctx = e.context ?? []
+    return { text: e.text }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.prompt.submit({ text: '你好' })
+  expect(ctx.join('')).toContain('list the whole task')
+  expect(/[\u4e00-\u9fff]/.test(ctx.join(''))).toBe(false)
+  // 面板仍是繁中
+  await startStep($)
+  expect(await list($)).toContain('任務')
+})
