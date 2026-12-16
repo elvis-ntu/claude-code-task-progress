@@ -427,6 +427,9 @@ export const register: Register = (on, options) => {
       return next(e)
     }
     if (kind === 'scheduled-trigger' || kind === 'peer' || kind === 'peer-send-message') return next(e)
+    // 回答進行中插進來的訊息（使用者排隊、中途送出）是同一件工作的補充，不是新工作：
+    // 不清任務（不然面板會整個消失，直到下一次 set_tasks），也不再附提醒（模型已經在回報了）
+    if ((await read($, turnAtom)) !== null) return next(e)
     await update($, tasksAtom, () => [])
     await update($, lastUpdateAtom, () => ({ at: null, tools: 0 }))
     // 在提問旁邊附一句固定提醒（只給模型看；不讀也不改使用者輸入的文字）。斜線指令、系統產生的提問不附。

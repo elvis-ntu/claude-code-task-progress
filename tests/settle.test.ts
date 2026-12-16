@@ -82,3 +82,22 @@ test('the reminder is English even when the panel is Traditional Chinese', { opt
   await startStep($)
   expect(await list($)).toContain('任務')
 })
+
+// 回答進行中插入的訊息（排隊後中途送出）：不清空面板、不再附提醒；答完後的新提問才清空
+test('a message queued mid-reply keeps the panel; the next prompt after the reply clears it', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  let ctx: readonly string[] = []
+  on('prompt.submit', (_: unknown, e: { text: string; context?: readonly string[] }) => {
+    ctx = e.context ?? []
+    return { text: e.text }
+  })
+  await startStep($)
+  await $.prompt.submit({ text: 'also measure it' })
+  expect(await list($)).toContain('step one')
+  expect(ctx.join('')).not.toContain('set_tasks')
+
+  await $.turn.complete({ turnId: 't1', answer: 'done', durationMs: 10, isAborted: false, reason: 'answer' })
+  await $.prompt.submit({ text: 'next job' })
+  expect(await list($)).not.toContain('step one')
+  expect(ctx.join('')).toContain('set_tasks')
+})
