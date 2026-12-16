@@ -4,8 +4,8 @@ export type BackgroundJob = { id: string; kind: 'shell' | 'agent'; since: number
 /** A tool the main session is running right now (shown once it has run a while) */
 export type RunningTool = { id: number; tool: string; since: number }
 
-/** When set_tasks was last called, and how many tools ran since */
-export type LastUpdate = { at: number | null; tools: number }
+/** When set_tasks was last called, how many tools ran since, and whether the model was already nudged in this gap */
+export type LastUpdate = { at: number | null; tools: number; nudged?: boolean }
 
 export type ProgressTask = {
   id?: string

@@ -22,6 +22,10 @@ const RUNNING_SHOW_MS = 10_000
 const lastUpdateAtom = atom({ plugin: 'task-progress', key: 'lastUpdate' } as const, { at: null, tools: 0 } as LastUpdate)
 // 上次回報到現在超過這麼久、又跑過工具，就在 set_tasks 的結果裡提醒
 const GAP_WARN_MS = 60_000
+// 主對話連跑這麼多個工具、或這麼久又跑過幾個工具都沒 set_tasks，就在下一個工具結果後面提醒模型一次
+const NUDGE_TOOLS = 6
+const NUDGE_MS = 90_000
+const NUDGE_MIN_TOOLS = 3
 let runSeq = 0
 // 背景工作最多記多久：漏接完成通知時的保險，超過就不再顯示
 const BG_MAX_MS = 6 * 60 * 60 * 1000
@@ -56,6 +60,10 @@ type Strings = {
   lumped: string
   /** 工作列：某個工具已經跑了一陣子 */
   running: (tool: string, t: string) => string
+  /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
+  sinceUpdate: (n: number) => string
+  /** 附在工具結果後給模型看：太久沒回報進度 */
+  nudge: (title: string, n: number, t: string, cur: string) => string
   /** 回報給模型：這幾項沒有自己的計時（沒經過進行中、或同一次一起完成） */
   lumpWarn: (titles: string[]) => string
   /** 回報給模型：上次回報到現在很久、跑了很多工具，全算在剛完成的那一項 */
@@ -97,6 +105,9 @@ const STR: Record<Lang, Strings> = {
     unsettled: 'not settled',
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
+    sinceUpdate: n => `${n} tool${n === 1 ? '' : 's'} since update`,
+    nudge: (title, n, t, cur) =>
+      `[task-progress] ${n} tool calls and ${t} since the last set_tasks, and the panel still shows "${title}" at ${cur}, so to the user it looks frozen. Put set_tasks first in your next batch: move done forward, or complete this step and start the next. If this step really is that long, raise its total to the number of parts you will finish one by one.`,
     lumpWarn: titles =>
       ` ⚠ No timing of their own (marked completed without going through in_progress, or several completed at once): ${titles.join(', ')}. Update set_tasks in the very next batch after each step, as the first call in that batch.`,
     gapWarn: (title, t, n) =>
@@ -135,6 +146,9 @@ const STR: Record<Lang, Strings> = {
     unsettled: '未結算',
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
+    sinceUpdate: n => `${n} 個工具未回報`,
+    nudge: (title, n, t, cur) =>
+      `[task-progress] 上次 set_tasks 到現在已跑 ${n} 個工具、${t}，面板上「${title}」還停在 ${cur}，使用者看起來就是卡住了。下一批的第一個呼叫 set_tasks：把 done 往前推，或把這步標完成、下一步標進行中。如果這一步真的這麼長，就把它的 total 改成你會一件一件做完的份數。`,
     lumpWarn: titles =>
       ` ⚠ 這幾項沒有自己的計時（沒經過進行中就標完成，或同一次一起完成）：${titles.join('、')}。每做完一步，就在下一批工具裡第一個呼叫 set_tasks。`,
     gapWarn: (title, t, n) =>
@@ -362,11 +376,23 @@ export const register: Register = (on, options) => {
       const id = ++runSeq
       const since = await $.clock.now()
       await update($, runningAtom, prev => [...prev, { id, tool: String(e.tool), since }])
+      let ran: Awaited<ReturnType<typeof next>>
       try {
-        return await next(ev)
+        ran = await next(ev)
       } finally {
         await update($, runningAtom, prev => prev.filter(r => r.id !== id))
       }
+      // 太久沒回報：面板會停在同一格，看起來像當掉。在這個工具結果後面提醒模型一次（每段空檔只提醒一次）
+      if (ran.deny !== undefined || ran.isError === true) return ran
+      const lu = await read($, lastUpdateAtom)
+      const cur = (await read($, tasksAtom)).find(t => t.status === 'in_progress')
+      if (cur === undefined || lu.at === null || lu.nudged === true) return ran
+      const at = await $.clock.now()
+      if (!(lu.tools >= NUDGE_TOOLS || (at - lu.at >= NUDGE_MS && lu.tools >= NUDGE_MIN_TOOLS))) return ran
+      await update($, lastUpdateAtom, u => ({ ...u, nudged: true }))
+      const shown = cur.total !== undefined && cur.done !== undefined ? `${cur.done}/${cur.total}` : `${cur.pct ?? 0}%`
+      const note = (await getS($, options?.language)).nudge(cur.title, lu.tools, fmt(at - lu.at), shown)
+      return { ...ran, context: [...(ran.context ?? []), note] }
     }
     // 背景工作：主對話的背景 shell／背景代理記下來；TaskStop 停掉的拿掉
     if (main && (e.tool === 'Bash' || e.tool === 'Agent' || e.tool === 'TaskStop')) {
@@ -527,6 +553,8 @@ export const register: Register = (on, options) => {
 
     const now = await $.clock.now()
     const s = await getS($, options?.language)
+    // 上次 set_tasks 之後主對話跑過的工具數（回答進行中才顯示在進行中那列）
+    const sinceTools = startedAt !== null ? (await read($, lastUpdateAtom)).tools : 0
     const { Box, Text } = $.ui.resolve(e)
     // 桌面版／編輯器才有 Svg；終端機退回字元樣式
     const ui = $.ui.resolve(e) as unknown as { Svg?: ElementConstructor<SvgProps> }
@@ -725,7 +753,8 @@ export const register: Register = (on, options) => {
             <Box key={`${i}-${t.title}`} gap={1}>
               {iconW > 0 ? (
                 <Box width={iconW} flexShrink={0}>
-                  <Text color={c}>{ic[t.status]}</Text>
+                  {/* 回答進行中，進行中那項的圖示會轉：就算百分比還沒動，也看得出正在做 */}
+                  <Text color={c}>{t.status === 'in_progress' && startedAt !== null && style.icons !== 'none' ? spin : ic[t.status]}</Text>
                 </Box>
               ) : null}
               <Box width={nameW} flexShrink={0}>
@@ -735,7 +764,7 @@ export const register: Register = (on, options) => {
               <Box width={5} flexShrink={0}>
                 <Text bold>{t.status === 'in_progress' && t.pct === undefined ? '—' : `${pct}%`}</Text>
               </Box>
-              <Text dimColor wrap="truncate-end">{rowTime(t, now, s)}</Text>
+              <Text dimColor wrap="truncate-end">{rowTime(t, now, s, t.status === 'in_progress' ? sinceTools : 0)}</Text>
             </Box>
           )
         })}
@@ -801,10 +830,12 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
   }
 }
 
-function rowTime(t: ProgressTask, now: number, s: Strings): string {
+function rowTime(t: ProgressTask, now: number, s: Strings, sinceTools = 0): string {
   if (t.status === 'in_progress' && t.startedAt) {
     const n = t.total !== undefined && t.done !== undefined ? `${t.done}/${t.total} · ` : ''
-    return `${n}${s.elapsed(fmt(now - t.startedAt))}`
+    // 上次回報後跑過的工具數：百分比只在模型回報時才動，這個數字讓面板一路看得出在做事
+    const k = sinceTools > 0 ? ` · ${s.sinceUpdate(sinceTools)}` : ''
+    return `${n}${s.elapsed(fmt(now - t.startedAt))}${k}`
   }
   if (t.status === 'completed' && t.startedAt && t.doneAt) return s.took(fmt(t.doneAt - t.startedAt))
   if (t.status === 'completed' && t.lumped) return s.lumped

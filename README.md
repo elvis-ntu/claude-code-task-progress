@@ -103,6 +103,8 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 
 > A step's time runs from when it turns in_progress until Claude reports it done. If Claude misses an update, that time is charged to the step before, so since 0.2.16:
 > - once a tool has run for more than 10 seconds, the "Working" row says "running Bash 2m10s", so you can see where the time actually goes;
+> - while a reply is running, the current task's icon spins and its row counts the tools run since the last update ("3 tools since update"), so the panel never looks frozen even when the percentage has not moved;
+> - after 6 tool calls (or 90 seconds and 3 calls) without set_tasks, Claude gets a one-time reminder attached to the next tool result, asking it to move the bar or split the step;
 > - a task marked done without going through in_progress, in the same update as the one above, shows "done with the one above" instead of a fake `0s`;
 > - in those cases, and when more than a minute and some tool calls have passed since the last update, the `set_tasks` result reminds Claude to put the update first in the batch that starts a step.
 
