@@ -22,6 +22,13 @@ const RUNNING_SHOW_MS = 10_000
 // 這時面板不再計時、不轉圈，改顯示「等待你回應」（2026-12-17 Elvis：看起來在等我回答，但面板一直在算時間，看不出來）
 const askAtom = atom({ plugin: 'task-progress', key: 'ask' } as const, null as AskState | null)
 const ASK_TOOLS = ['AskUserQuestion', 'ExitPlanMode']
+// 強制回報（2026-12-17 Elvis：「如何防止 claude 不照做！一定要照做！」）：主對話這一輪還沒有任何任務就要用工具，
+// 先擋下並請它 set_tasks。這些工具不擋：載入 set_tasks 要用的 ToolSearch、別的任務工具（外掛也會畫）、問使用者／計畫模式
+const ENFORCE_EXEMPT = ['ToolSearch', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'mcp__ccd_turn__update_plan', 'EnterPlanMode', ...ASK_TOOLS]
+// 同一輪最多擋這麼多次：set_tasks 本身被擋（例如計畫模式不准）時不會整輪卡死
+const MAX_ENFORCE_DENIES = 4
+let enforceTurn: number | null = null
+let enforceDenies = 0
 // 上一次 set_tasks 的時間與之後跑了幾個工具：拿來提醒模型「這段時間全算在剛完成的那一項」
 const lastUpdateAtom = atom({ plugin: 'task-progress', key: 'lastUpdate' } as const, { at: null, tools: 0 } as LastUpdate)
 // 上次回報到現在超過這麼久、又跑過工具，就在 set_tasks 的結果裡提醒
@@ -381,6 +388,9 @@ const PROMPT = {
   /** 接在 set_tasks 結果後：上次回報到現在很久、跑了很多工具，全算在剛完成的那一項 */
   gapWarn: (title: string, t: string, n: number) =>
     ` ⚠ ${t} and ${n} tool(s) all went to "${title}"; if some belonged to the next step, put set_tasks first in the batch that starts it.`,
+  /** 強制回報：這一輪還沒列任務就用工具時，擋下的理由 */
+  denyNoTasks: (saver: boolean) =>
+    `[task-progress] Refused: no progress reported yet. First call mcp__task-progress__set_tasks with every step (the first in_progress with total and done), then make this call again.${saver ? ' (Load it with ToolSearch "select:mcp__task-progress__set_tasks".)' : ''}`,
   denyInProgress: (title: string) =>
     `"${title}" is in_progress, so it must also report total (how many items in all, at least 1) and done (how many are finished, 0 to total). Count the work first, then call again.`,
 }
@@ -634,6 +644,20 @@ export const register: Register = (on, options) => {
   on('tool.call', async ($, e, next) => {
     const isSet = (e.tool as string) === 'mcp__task-progress__set_tasks'
     const main = e.agentId === undefined
+    // 強制回報：這一輪還沒列任務就用工具 → 擋下（被擋的不算工具次數）
+    if (!isSet && main && style.enforce && !ENFORCE_EXEMPT.includes(String(e.tool))) {
+      const turn = await read($, turnAtom)
+      if (turn !== null && (await read($, tasksAtom)).length === 0) {
+        if (enforceTurn !== turn) {
+          enforceTurn = turn
+          enforceDenies = 0
+        }
+        if (enforceDenies < MAX_ENFORCE_DENIES) {
+          enforceDenies++
+          return { deny: PROMPT.denyNoTasks((await $.store.get('tokenSaver')) === true) }
+        }
+      }
+    }
     if (!isSet) {
       await update($, toolCountAtom, n => n + 1)
       if (main) await update($, lastUpdateAtom, u => ({ ...u, tools: u.tools + 1 }))
@@ -823,7 +847,8 @@ export const register: Register = (on, options) => {
     const since = startedAt ?? (waiting ? Math.min(...bg.map(j => j.since)) : null)
     // 在等使用者（問句結尾、選擇題、權限確認）：停表、不轉圈，改顯示「等待你回應」
     const ask = await read($, askAtom)
-    if (e.props.hasSurvey || (tasks.length === 0 && since === null)) return next(e)
+    // 沒有任務、也沒在做事時不畫面板；但在等使用者回答時要畫（沒用工具、只以問句結尾的回覆也一樣，2026-12-17）
+    if (e.props.hasSurvey || (tasks.length === 0 && since === null && ask === null)) return next(e)
 
     const now = await $.clock.now()
     const s = await getS($, options?.language)
@@ -927,7 +952,13 @@ export const register: Register = (on, options) => {
       <Text dimColor wrap="truncate-end">{eta}</Text>
     )
 
-    if (tasks.length === 0 && style.layout !== 'detailed') return next(e)
+    // 沒有任務只在等使用者：只畫「等待你回應」那一列（各種版面都一樣）
+    const askOnlyRow = () => (
+      <Box paddingX={1} gap={1}>
+        {askBadge}
+      </Box>
+    )
+    if (tasks.length === 0 && style.layout !== 'detailed') return ask !== null ? askOnlyRow() : next(e)
 
     const compactRow = () => {
       const cur = tasks.find(t => t.status === 'in_progress') ?? tasks.find(t => t.status === 'pending')
@@ -1011,7 +1042,7 @@ export const register: Register = (on, options) => {
           <Text dimColor wrap="truncate-end">{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}${waiting ? '' : runTxt}`}</Text>
         </Box>
       )
-    if (tasks.length === 0) return <Box flexDirection="column" paddingX={1}>{workingRow}</Box>
+    if (tasks.length === 0) return workingRow === null ? askOnlyRow() : <Box flexDirection="column" paddingX={1}>{workingRow}</Box>
 
     return (
       <Box flexDirection="column" paddingX={1}>
@@ -1110,7 +1141,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
   mono: { done: '#e2e8f0', active: '#ffffff', pending: '#718096', track: '#2d2d2d' },
 }
 
-type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean }
+type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean }
 // language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
@@ -1126,6 +1157,7 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
     track: pick(o?.trackStyle, ['filled', 'dashed'], 'filled'),
     working: pick(o?.showWorking, ['on', 'off'], 'on') === 'on',
     spinner: pick(o?.spinnerProgress, ['on', 'off'], 'on') === 'on',
+    enforce: pick(o?.requireReport, ['on', 'off'], 'on') === 'on',
   }
 }
 

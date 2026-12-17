@@ -127,18 +127,25 @@ test('a stale background agent from an earlier step does not block settling a la
   const clock = engineBg(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.turn.start({ turnId: 't1' })
+  // 強制回報：先列任務才能派代理；這一步自己派的代理，回答結束時這一步照理要等它
+  await $.tool.call({ tool: 'mcp__task-progress__set_tasks', tasks: [{ title: 'research', status: 'in_progress', total: 1, done: 0 }] } as never)
+  await clock.advance(1_000)
   await launchAgent($, 'old-agent')
   await $.turn.complete({ turnId: 't1', answer: 'launched', durationMs: 10, isAborted: false, reason: 'answer' })
+  // 代理的完成通知漏掉了；之後新的一步才開始
   await clock.advance(60_000)
   await $.turn.start({ turnId: 't2' })
   await $.tool.call({
     tool: 'mcp__task-progress__set_tasks',
-    tasks: [{ title: 'gate and commit', status: 'in_progress', total: 1, done: 0 }],
+    tasks: [
+      { title: 'research', status: 'completed' },
+      { title: 'gate and commit', status: 'in_progress', total: 1, done: 0 },
+    ],
   } as never)
   await clock.advance(1_000)
   await $.turn.complete({ turnId: 't2', answer: 'done', durationMs: 10, isAborted: false, reason: 'answer' })
   const text = await list($)
-  expect(text).toContain('1/1')
+  expect(text).toContain('2/2')
   expect(text).not.toContain('interrupted')
 })
 
@@ -310,4 +317,80 @@ test('the panel draws a skipped step on terminal and desktop', { options: { lang
     expect((await ui.find({ type: 'Text', text: /全部完成 1\/1/ }))?.text).toContain('全部完成')
     await ui.unmount()
   }
+})
+
+// ---------- 0.2.26：面板一定要出現 ----------
+
+// 只聊天、沒用工具、以問句結尾：沒有任務也要畫「等待你回應」
+test('a question-ending reply with no tasks still draws the waiting badge', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.turn.complete({ turnId: 't1', answer: '要我補完，還是先還原？', durationMs: 10, isAborted: false, reason: 'answer' })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'task-progress',
+      component: 'AbovePrompt',
+      surface,
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 } },
+    })
+    expect((await ui.find({ type: 'Text', text: /等待你回應/ }))?.text).toContain('等待你回應')
+    await ui.unmount()
+  }
+})
+
+// 強制回報用的引擎：記下哪些工具真的跑到引擎
+function engineSeen(on: any, seen: string[]) {
+  mock.clock(on)
+  mock.store(on)
+  on('tool.register', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'task-progress' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('tool.call', (_: unknown, e: { tool: string }) => {
+    seen.push(e.tool)
+    return { result: 'ok' }
+  })
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+}
+
+test('a tool used before any set_tasks is refused, and goes through after reporting', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const seen: string[] = []
+  engineSeen(on, seen)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  const refused = await $.tool.call({ tool: 'Read', file_path: '/x' } as never)
+  expect(JSON.stringify(refused)).toContain('set_tasks')
+  expect(seen).not.toContain('Read')
+  await $.tool.call({ tool: 'mcp__task-progress__set_tasks', tasks: [{ title: 'read', status: 'in_progress', total: 1, done: 0 }] } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/x' } as never)
+  expect(seen).toContain('Read')
+})
+
+test('ToolSearch and subagent tools are never refused', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const seen: string[] = []
+  engineSeen(on, seen)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.tool.call({ tool: 'ToolSearch', query: 'select:mcp__task-progress__set_tasks' } as never)
+  await $.tool.call({ tool: 'Read', file_path: '/x', agentId: 'sub1' } as never)
+  expect(seen).toEqual(['ToolSearch', 'Read'])
+})
+
+test('requireReport off never refuses', { options: { language: 'en', requireReport: 'off' } }, async ($: any, on: any) => {
+  const seen: string[] = []
+  engineSeen(on, seen)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.tool.call({ tool: 'Read', file_path: '/x' } as never)
+  expect(seen).toEqual(['Read'])
+})
+
+test('after 4 refusals in one turn, tools go through (set_tasks itself may be unavailable)', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const seen: string[] = []
+  engineSeen(on, seen)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  for (let i = 0; i < 5; i++) await $.tool.call({ tool: 'Read', file_path: '/x' } as never)
+  expect(seen).toEqual(['Read'])
 })

@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.25",
+  "version": "0.2.26",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -101,6 +101,16 @@
       "type": "string",
       "title": "Add task progress to the spinner",
       "description": "on=append task progress after spinner lines such as Unfurling…; off=leave the spinner as is",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "requireReport": {
+      "type": "string",
+      "title": "Require a progress report before tools",
+      "description": "on=if Claude uses a tool before reporting any task with set_tasks, the call is refused once with a note to report first (ToolSearch, other task tools and questions to you are never refused; at most 4 refusals per turn); off=only remind",
       "default": "on",
       "options": [
         "on",
