@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.26",
+  "version": "0.2.27",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "types": "./types/index.d.ts",
   "userConfig": {
@@ -111,6 +111,16 @@
       "type": "string",
       "title": "Require a progress report before tools",
       "description": "on=if Claude uses a tool before reporting any task with set_tasks, the call is refused once with a note to report first (ToolSearch, other task tools and questions to you are never refused; at most 4 refusals per turn); off=only remind",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "turnBadge": {
+      "type": "string",
+      "title": "Color the line that ends each reply",
+      "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
       "default": "on",
       "options": [
         "on",

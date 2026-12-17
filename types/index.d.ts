@@ -10,6 +10,9 @@ export type LastUpdate = { at: number | null; tools: number; nudged?: boolean }
 /** Claude is waiting on the person: the reply ended on a question, a question/plan tool is open, or a permission prompt is up */
 export type AskState = { kind: 'question' | 'tool' | 'permission'; at: number }
 
+/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, or stopped (interrupted, error, refusal) */
+export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' }
+
 export type ProgressTask = {
   id?: string
   /** Real progress 0-99; only present for an in-progress task that reported counts */
@@ -42,6 +45,7 @@ declare module 'claude-code' {
       running: RunningTool[]
       lastUpdate: LastUpdate
       ask: AskState | null
+      endings: TurnEnding[]
     }
   }
 }

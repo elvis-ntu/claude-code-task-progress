@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface, Register, SvgProps, ToolSpec } from 'claude-code'
 
-import type { AskState, BackgroundJob, LastUpdate, ProgressTask, RunningTool } from '../types'
+import type { AskState, BackgroundJob, LastUpdate, ProgressTask, RunningTool, TurnEnding } from '../types'
 
 const tasksAtom = atom({ plugin: 'task-progress', key: 'tasks' } as const, [] as ProgressTask[])
 // 本輪（一次提問到回答結束）開始的時間；沒有在處理時為 null
@@ -31,6 +31,16 @@ let enforceTurn: number | null = null
 let enforceDenies = 0
 // 上一次 set_tasks 的時間與之後跑了幾個工具：拿來提醒模型「這段時間全算在剛完成的那一項」
 const lastUpdateAtom = atom({ plugin: 'task-progress', key: 'lastUpdate' } as const, { at: null, tools: 0 } as LastUpdate)
+// 每輪怎麼結束的（正常答完、問句等你回答、被中斷／出錯），連同那輪的長度：
+// 結束行（Baked for 3s · done 2:22 PM）前面依此加一個有顏色的徽章，沒有進度條的純對話也看得出這輪已經結束
+// （2026-12-17 Elvis：純對話沒有進度條，至少讓結束那行有顏色）。結束行只帶 durationMs，用它對回是哪一輪
+const endingsAtom = atom({ plugin: 'task-progress', key: 'endings' } as const, [] as TurnEnding[])
+// 最多記這麼多輪（更早的結束行照內建畫）
+const MAX_ENDINGS = 200
+// 結束行的 durationMs 和 turn.complete 的應該一樣；保險起見容許這麼多毫秒的差
+const ENDING_MATCH_MS = 1500
+// 哪一條結束行（requestId）已經對到哪一輪：同樣長度的兩輪不會搶同一筆。模組變數，reload 後重新對
+const endingClaims = new Map<string, TurnEnding>()
 // 上次回報到現在超過這麼久、又跑過工具，就在 set_tasks 的結果裡提醒
 const GAP_WARN_MS = 60_000
 // 主對話連跑這麼多個工具、或這麼久又跑過幾個工具都沒 set_tasks，就在下一個工具結果後面提醒模型一次
@@ -75,6 +85,10 @@ type Strings = {
   running: (tool: string, t: string) => string
   /** Claude 在等使用者回答（問句結尾、選擇題、權限確認）：取代計時 */
   waitingUser: string
+  /** 每輪結束行（Baked for 3s）前的徽章：正常答完 */
+  turnDone: string
+  /** 每輪結束行前的徽章：被中斷、出錯或拒答 */
+  turnStopped: string
   /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
   sinceUpdate: (n: number) => string
   eta: (t: string) => string
@@ -114,6 +128,8 @@ const STR: Record<Lang, Strings> = {
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
     waitingUser: '⏸ Waiting for your reply',
+    turnDone: '✔ Done',
+    turnStopped: '✖ Stopped',
     sinceUpdate: n => `${n} tool${n === 1 ? '' : 's'} since update`,
     eta: t => `~${t} left`,
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
@@ -148,6 +164,8 @@ const STR: Record<Lang, Strings> = {
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回應',
+    turnDone: '✔ 完成',
+    turnStopped: '✖ 中斷',
     sinceUpdate: n => `${n} 個工具未回報`,
     eta: t => `預估剩餘 ~${t}`,
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -182,6 +200,8 @@ const STR: Record<Lang, Strings> = {
     lumped: '与上一项一起完成',
     running: (tool, t) => `正在运行 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回复',
+    turnDone: '✔ 完成',
+    turnStopped: '✖ 中断',
     sinceUpdate: n => `${n} 个工具未汇报`,
     eta: t => `预计剩余 ~${t}`,
     spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
@@ -216,6 +236,8 @@ const STR: Record<Lang, Strings> = {
     lumped: '上と一緒に完了',
     running: (tool, t) => `${tool} を実行中 ${t}`,
     waitingUser: '⏸ あなたの返答待ち',
+    turnDone: '✔ 完了',
+    turnStopped: '✖ 中断',
     sinceUpdate: n => `未報告のツール ${n} 回`,
     eta: t => `残り約 ${t}`,
     spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -250,6 +272,8 @@ const STR: Record<Lang, Strings> = {
     lumped: '위 항목과 함께 완료',
     running: (tool, t) => `${tool} 실행 중 ${t}`,
     waitingUser: '⏸ 답변을 기다리는 중',
+    turnDone: '✔ 완료',
+    turnStopped: '✖ 중단됨',
     sinceUpdate: n => `업데이트 후 도구 ${n}회`,
     eta: t => `약 ${t} 남음`,
     spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
@@ -285,6 +309,8 @@ const STR: Record<Lang, Strings> = {
     lumped: 'hecha junto con la anterior',
     running: (tool, t) => `ejecutando ${tool} ${t}`,
     waitingUser: '⏸ Esperando tu respuesta',
+    turnDone: '✔ Listo',
+    turnStopped: '✖ Detenido',
     sinceUpdate: n => `${n} herramienta${n === 1 ? '' : 's'} sin actualizar`,
     eta: t => `quedan ~${t}`,
     spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
@@ -320,6 +346,8 @@ const STR: Record<Lang, Strings> = {
     lumped: 'zusammen mit der vorigen erledigt',
     running: (tool, t) => `${tool} läuft seit ${t}`,
     waitingUser: '⏸ Wartet auf deine Antwort',
+    turnDone: '✔ Fertig',
+    turnStopped: '✖ Abgebrochen',
     sinceUpdate: n => `${n} Tool${n === 1 ? '' : 's'} seit Update`,
     eta: t => `noch ~${t}`,
     spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
@@ -355,6 +383,8 @@ const STR: Record<Lang, Strings> = {
     lumped: 'terminée avec la précédente',
     running: (tool, t) => `${tool} en cours depuis ${t}`,
     waitingUser: '⏸ En attente de ta réponse',
+    turnDone: '✔ Terminé',
+    turnStopped: '✖ Interrompu',
     sinceUpdate: n => `${n} outil${n === 1 ? '' : 's'} depuis la mise à jour`,
     eta: t => `encore ~${t}`,
     spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
@@ -447,6 +477,7 @@ function getS($: EngineInterface, pref: unknown): Promise<Strings> {
 
 export const register: Register = (on, options) => {
   stringsCache = undefined
+  endingClaims.clear()
   const style = readStyle(options)
   // 請 Claude 用 set_tasks 回報進度（桌面版另有內建的 update_plan，不指示的話它會優先用內建的）。
   // 系統提示改不了（使用者 plugin 的 prompt.compose 會被跳過），所以提醒只附在每個提問旁邊，見下面
@@ -495,6 +526,12 @@ export const register: Register = (on, options) => {
       const asked = fin.isAborted !== true && (fin.reason === undefined || fin.reason === 'answer') && endsWithQuestion(fin.answer ?? '')
       const askAt = await $.clock.now()
       await update($, askAtom, () => (asked ? { kind: 'question' as const, at: askAt } : null))
+      // 記下這輪怎麼結束的，結束行據此上色（在等背景工作的提早 return 之前記，每輪都要有）
+      const kind: TurnEnding['kind'] = asked ? 'ask' : fin.isAborted === true || (fin.reason !== undefined && fin.reason !== 'answer') ? 'stopped' : 'done'
+      const durationMs = (e as { durationMs?: number }).durationMs
+      if (typeof durationMs === 'number') {
+        await update($, endingsAtom, prev => [...prev.slice(-(MAX_ENDINGS - 1)), { seq: (prev[prev.length - 1]?.seq ?? 0) + 1, durationMs, kind }])
+      }
       // Claude 已把所有任務標成完成＝它宣告整件工作做完了：不再等背景工作。
       // 背景代理的完成通知若在回答進行中送達，不會經過 prompt.submit，等待清單會漏清、跑馬燈就一直動
       const all = await read($, tasksAtom)
@@ -557,6 +594,34 @@ export const register: Register = (on, options) => {
     const s = await getS($, options?.language)
     const progress = cur?.total !== undefined && cur.done !== undefined ? { done: cur.done, total: cur.total } : undefined
     return next({ ...e, props: { ...e.props, suffix: s.spinner(doneN, real.length, progress) } })
+  })
+
+  // 每輪結束那行（Baked for 3s · done 2:22 PM）：前面加一個有顏色的徽章，一眼看出這輪結束了、怎麼結束的。
+  // 綠＝正常答完、琥珀＝問句結尾在等你回答、紅＝被中斷或出錯。原本那行（next）原樣留著。
+  // 只在終端機（桌面版等自己畫結尾）；還在等背景工作的那行（waitingFor）不加，那輪其實還沒做完
+  on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
+    if (!style.turnBadge || e.surface !== 'terminal' || e.props.waitingFor !== undefined) return next(e)
+    const ending = claimEnding(e.requestId, e.props.durationMs, await read($, endingsAtom))
+    if (ending === null) return next(e)
+    const s = await getS($, options?.language)
+    const th = THEMES[style.theme] ?? THEMES.default!
+    const { Box, Text } = $.ui.resolve(e)
+    const line = await next(e)
+    const badge =
+      ending.kind === 'done' ? (
+        <Text backgroundColor={th.done} color="#1e40af" bold>{` ${s.turnDone} `}</Text>
+      ) : ending.kind === 'ask' ? (
+        <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
+      ) : (
+        <Text backgroundColor="#ef4444" color="#ffffff" bold>{` ${s.turnStopped} `}</Text>
+      )
+    return (
+      <Box flexDirection="row">
+        {badge}
+        <Text> </Text>
+        {line}
+      </Box>
+    )
   })
 
   // /task-progress demo：填入範例任務；/task-progress clear：清空
@@ -1141,7 +1206,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
   mono: { done: '#e2e8f0', active: '#ffffff', pending: '#718096', track: '#2d2d2d' },
 }
 
-type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean }
+type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean }
 // language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
@@ -1158,7 +1223,24 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
     working: pick(o?.showWorking, ['on', 'off'], 'on') === 'on',
     spinner: pick(o?.spinnerProgress, ['on', 'off'], 'on') === 'on',
     enforce: pick(o?.requireReport, ['on', 'off'], 'on') === 'on',
+    turnBadge: pick(o?.turnBadge, ['on', 'off'], 'on') === 'on',
   }
+}
+
+// 替一條結束行找它那一輪：已經對過的直接用；否則挑最新、還沒被別條認走、長度對得上的那一輪。
+// 對不到（外掛載入前的舊行、記錄太舊）就回 null，照內建畫
+function claimEnding(id: string, durationMs: number, endings: readonly TurnEnding[]): TurnEnding | null {
+  const had = endingClaims.get(id)
+  if (had !== undefined) return had
+  const taken = new Set([...endingClaims.values()].map(x => x.seq))
+  for (let i = endings.length - 1; i >= 0; i--) {
+    const x = endings[i]!
+    if (!taken.has(x.seq) && Math.abs(x.durationMs - durationMs) <= ENDING_MATCH_MS) {
+      endingClaims.set(id, x)
+      return x
+    }
+  }
+  return null
 }
 
 function rowTime(t: ProgressTask, now: number, s: Strings, sinceTools = 0, asking = false): string {

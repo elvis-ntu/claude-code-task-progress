@@ -115,6 +115,7 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - the set_tasks description tells Claude to end the reply on a question when it needs your answer or something from you, so the "waiting for your reply" badge also shows for requests like "send me the screenshot" (one English sentence in the cached tool description, about 35 tokens) (since 0.2.24).
 > - when a reply ends normally (not on a question), steps that never started — the plan changed and Claude forgot to drop them — are marked "↷ skipped (not needed)" instead of leaving "⚠ n left unfinished": they are not counted in the percentage or the done count, so the job shows the green done badge. A reply that ends on a question keeps them for after your answer; an interrupted reply still marks them "not settled" (since 0.2.25).
 > - the panel always shows up when it should: a reply that ends on a question shows "⏸ Waiting for your reply" even with no tasks (for example a plain chat reply); and if Claude uses a tool before reporting any task, the call is refused with a note to call set_tasks first, so a job with tools always has a panel (ToolSearch, other task tools and questions to you are never refused; at most 4 refusals per turn; turn off with the new "Require a progress report before tools" option) (since 0.2.26).
+> - every reply now ends with a colored badge in front of the terminal's closing line (`Baked for 3s`), so even a plain chat reply with no panel shows at a glance that it has finished and how: green "✔ Done", amber "⏸ Waiting for your reply" when it ends on a question, red "✖ Stopped" when it was interrupted or hit an error; the line itself is kept as is, and a line still waiting on background work gets no badge; turn off with the new "Color the line that ends each reply" option (since 0.2.27).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -151,7 +152,8 @@ Add `pluginConfigs` to `~/.claude/settings.json`. The key format is `task-progre
         "theme": "default",
         "trackStyle": "filled",
         "showWorking": "on",
-        "spinnerProgress": "on"
+        "spinnerProgress": "on",
+        "turnBadge": "on"
       }
     }
   }
@@ -233,6 +235,13 @@ The `candy` style has its own icons: pending ⏸, in progress ⚡, done 💎, un
 |---|---|
 | `on` (default) | Append task progress to the built-in spinner text; unchanged when there are no tasks |
 | `off` | Leave the spinner text alone |
+
+### Reply-end badge `turnBadge`
+
+| Value | Look |
+|---|---|
+| `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
+| `off` | Leave the line alone |
 
 ### Unfilled part style `trackStyle`
 
