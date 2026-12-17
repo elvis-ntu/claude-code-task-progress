@@ -10,8 +10,11 @@ export type LastUpdate = { at: number | null; tools: number; nudged?: boolean }
 /** Claude is waiting on the person: the reply ended on a question, a question/plan tool is open, or a permission prompt is up */
 export type AskState = { kind: 'question' | 'tool' | 'permission'; at: number }
 
-/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, or stopped (interrupted, error, refusal) */
-export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' }
+/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, stopped (interrupted, error, refusal), or unfinished (a call was blocked or the reply says work is left) */
+export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' | 'unfinished' }
+
+/** The last main-loop tool call this turn that was refused (a permission rule, auto mode's classifier, a hook): when, which tool, and its tool_use_id when known */
+export type BlockedCall = { tool: string; at: number; id?: string }
 
 export type ProgressTask = {
   id?: string
@@ -30,6 +33,8 @@ export type ProgressTask = {
   skipped?: boolean
   /** Still in progress when the turn was interrupted (or ended on an error or refusal): not counted as done */
   interrupted?: boolean
+  /** Still in progress when a reply ended normally, but not done: a call in it was blocked or denied ('blocked'), or the reply's last paragraph says work is left ('said'). Not counted as done */
+  unfinished?: 'blocked' | 'said'
   /** Completed in the same update as another task (or without going through in_progress): no timing of its own */
   lumped?: boolean
 }
@@ -46,6 +51,7 @@ declare module 'claude-code' {
       lastUpdate: LastUpdate
       ask: AskState | null
       endings: TurnEnding[]
+      blocked: BlockedCall | null
     }
   }
 }

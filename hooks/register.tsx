@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface, Register, SvgProps, ToolSpec } from 'claude-code'
 
-import type { AskState, BackgroundJob, LastUpdate, ProgressTask, RunningTool, TurnEnding } from '../types'
+import type { AskState, BackgroundJob, BlockedCall, LastUpdate, ProgressTask, RunningTool, TurnEnding } from '../types'
 
 const tasksAtom = atom({ plugin: 'task-progress', key: 'tasks' } as const, [] as ProgressTask[])
 // 本輪（一次提問到回答結束）開始的時間；沒有在處理時為 null
@@ -35,6 +35,10 @@ const lastUpdateAtom = atom({ plugin: 'task-progress', key: 'lastUpdate' } as co
 // 結束行（Baked for 3s · done 2:22 PM）前面依此加一個有顏色的徽章，沒有進度條的純對話也看得出這輪已經結束
 // （2026-12-17 Elvis：純對話沒有進度條，至少讓結束那行有顏色）。結束行只帶 durationMs，用它對回是哪一輪
 const endingsAtom = atom({ plugin: 'task-progress', key: 'endings' } as const, [] as TurnEnding[])
+// 這一輪主對話最後一個被拒絕的工具（權限規則、auto mode 的分類器、hook）：結算時，進行中那步若在它開始之後
+// 有工具被擋，就不算做完（2026-12-17 Elvis 截圖：push 被 auto mode 擋下，面板還寫「commit / push / 部署」打勾、
+// 「全部完成 4/4」——「明明在等我部署，卻顯示部署完成」）。每輪開始清空
+const blockedAtom = atom({ plugin: 'task-progress', key: 'blocked' } as const, null as BlockedCall | null)
 // 最多記這麼多輪（更早的結束行照內建畫）
 const MAX_ENDINGS = 200
 // 結束行的 durationMs 和 turn.complete 的應該一樣；保險起見容許這麼多毫秒的差
@@ -79,6 +83,10 @@ type Strings = {
   unsettled: string
   /** 回答正常結束（不是問句）時還沒開始的任務：計畫中途改了、用不到，不算沒做完 */
   skipped: string
+  /** 回答結束時還在進行中、而且這步裡有工具被擋下（權限、auto mode、hook）：沒做完，不打勾 */
+  unfinishedBlocked: string
+  /** 回答結束時還在進行中、而且回覆最後一段說還有沒做的（剩下、還沒、not yet…）：不打勾 */
+  unfinishedSaid: string
   /** 跟別的任務在同一次回報裡一起完成，沒有自己的計時 */
   lumped: string
   /** 工作列：某個工具已經跑了一陣子 */
@@ -89,6 +97,8 @@ type Strings = {
   turnDone: string
   /** 每輪結束行前的徽章：被中斷、出錯或拒答 */
   turnStopped: string
+  /** 每輪結束行前的徽章：正常答完，但有工具被擋下、或回覆說還有沒做完的 */
+  turnUnfinished: string
   /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
   sinceUpdate: (n: number) => string
   eta: (t: string) => string
@@ -125,11 +135,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `took ${t}`,
     unsettled: 'not settled',
     skipped: 'skipped (not needed)',
+    unfinishedBlocked: 'blocked — not done',
+    unfinishedSaid: 'not done — the reply says work is left',
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
     waitingUser: '⏸ Waiting for your reply',
     turnDone: '✔ Done',
     turnStopped: '✖ Stopped',
+    turnUnfinished: '⚠ Not finished',
     sinceUpdate: n => `${n} tool${n === 1 ? '' : 's'} since update`,
     eta: t => `~${t} left`,
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
@@ -161,11 +174,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `用 ${t}`,
     unsettled: '未結算',
     skipped: '略過（用不到）',
+    unfinishedBlocked: '被擋下，沒做完',
+    unfinishedSaid: '沒做完（回覆說還有剩）',
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回應',
     turnDone: '✔ 完成',
     turnStopped: '✖ 中斷',
+    turnUnfinished: '⚠ 沒做完',
     sinceUpdate: n => `${n} 個工具未回報`,
     eta: t => `預估剩餘 ~${t}`,
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -197,11 +213,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `用时 ${t}`,
     unsettled: '未结算',
     skipped: '跳过（用不到）',
+    unfinishedBlocked: '被拦下，没做完',
+    unfinishedSaid: '没做完（回复说还有剩）',
     lumped: '与上一项一起完成',
     running: (tool, t) => `正在运行 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回复',
     turnDone: '✔ 完成',
     turnStopped: '✖ 中断',
+    turnUnfinished: '⚠ 没做完',
     sinceUpdate: n => `${n} 个工具未汇报`,
     eta: t => `预计剩余 ~${t}`,
     spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
@@ -233,11 +252,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `所要 ${t}`,
     unsettled: '未確定',
     skipped: 'スキップ（不要）',
+    unfinishedBlocked: 'ブロックされ未完了',
+    unfinishedSaid: '未完了（返答に残りあり）',
     lumped: '上と一緒に完了',
     running: (tool, t) => `${tool} を実行中 ${t}`,
     waitingUser: '⏸ あなたの返答待ち',
     turnDone: '✔ 完了',
     turnStopped: '✖ 中断',
+    turnUnfinished: '⚠ 未完了',
     sinceUpdate: n => `未報告のツール ${n} 回`,
     eta: t => `残り約 ${t}`,
     spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -269,11 +291,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `${t} 소요`,
     unsettled: '미확정',
     skipped: '건너뜀(불필요)',
+    unfinishedBlocked: '차단됨 — 미완료',
+    unfinishedSaid: '미완료(답변에 남은 작업)',
     lumped: '위 항목과 함께 완료',
     running: (tool, t) => `${tool} 실행 중 ${t}`,
     waitingUser: '⏸ 답변을 기다리는 중',
     turnDone: '✔ 완료',
     turnStopped: '✖ 중단됨',
+    turnUnfinished: '⚠ 미완료',
     sinceUpdate: n => `업데이트 후 도구 ${n}회`,
     eta: t => `약 ${t} 남음`,
     spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
@@ -306,11 +331,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `tardó ${t}`,
     unsettled: 'sin cerrar',
     skipped: 'omitida (no hizo falta)',
+    unfinishedBlocked: 'bloqueada — sin terminar',
+    unfinishedSaid: 'sin terminar (la respuesta dice que falta)',
     lumped: 'hecha junto con la anterior',
     running: (tool, t) => `ejecutando ${tool} ${t}`,
     waitingUser: '⏸ Esperando tu respuesta',
     turnDone: '✔ Listo',
     turnStopped: '✖ Detenido',
+    turnUnfinished: '⚠ Sin terminar',
     sinceUpdate: n => `${n} herramienta${n === 1 ? '' : 's'} sin actualizar`,
     eta: t => `quedan ~${t}`,
     spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
@@ -343,11 +371,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `Dauer ${t}`,
     unsettled: 'nicht abgeschlossen',
     skipped: 'übersprungen (nicht nötig)',
+    unfinishedBlocked: 'blockiert — nicht fertig',
+    unfinishedSaid: 'nicht fertig (laut Antwort fehlt noch etwas)',
     lumped: 'zusammen mit der vorigen erledigt',
     running: (tool, t) => `${tool} läuft seit ${t}`,
     waitingUser: '⏸ Wartet auf deine Antwort',
     turnDone: '✔ Fertig',
     turnStopped: '✖ Abgebrochen',
+    turnUnfinished: '⚠ Nicht fertig',
     sinceUpdate: n => `${n} Tool${n === 1 ? '' : 's'} seit Update`,
     eta: t => `noch ~${t}`,
     spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
@@ -380,11 +411,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `durée ${t}`,
     unsettled: 'non clôturée',
     skipped: 'ignorée (inutile)',
+    unfinishedBlocked: 'bloquée — pas finie',
+    unfinishedSaid: 'pas finie (la réponse dit qu’il en reste)',
     lumped: 'terminée avec la précédente',
     running: (tool, t) => `${tool} en cours depuis ${t}`,
     waitingUser: '⏸ En attente de ta réponse',
     turnDone: '✔ Terminé',
     turnStopped: '✖ Interrompu',
+    turnUnfinished: '⚠ Pas fini',
     sinceUpdate: n => `${n} outil${n === 1 ? '' : 's'} depuis la mise à jour`,
     eta: t => `encore ~${t}`,
     spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
@@ -407,7 +441,7 @@ const STR: Record<Lang, Strings> = {
 const PROMPT = {
   /** 附在每個提問旁邊的提醒（越短越好：它每問一次就在對話裡多留一份，細節放工具說明） */
   guide:
-    'If this reply uses tools, list the whole task with mcp__task-progress__set_tasks first (not update_plan), then make set_tasks the first call of every batch that starts a new step; never spend a turn on it alone. Writing the reply is not a step: when the reply ends, the in-progress step completes by itself.',
+    'If this reply uses tools, list the whole task with mcp__task-progress__set_tasks first (not update_plan), then make set_tasks the first call of every batch that starts a new step; never spend a turn on it alone. Writing the reply is not a step: when the reply ends, the in-progress step completes by itself, unless a call in it was blocked or your reply says work is left. If a step is not done (blocked, denied, left for later), say so and end the reply with a question.',
   /** 省 token 模式時接在 guide 後面：set_tasks 是延遲載入的工具，要先用 ToolSearch 載入 */
   guideSaver: ' (set_tasks is deferred: load it once with ToolSearch "select:mcp__task-progress__set_tasks".)',
   /** 附在工具結果後：太久沒回報進度 */
@@ -762,6 +796,8 @@ export const register: Register = (on, options) => {
       await update($, runningAtom, () => [])
       // Claude 又開始做事（例如背景工作回報後接著做）：先不算在等使用者，回答結束時再看一次
       await update($, askAtom, () => null)
+      // 新的一輪：上一輪被擋的工具不算這一輪的（使用者多半已經回答「允許」或改了做法）
+      await update($, blockedAtom, () => null)
     }
     return next(e)
   })
@@ -770,18 +806,31 @@ export const register: Register = (on, options) => {
       await update($, turnAtom, () => null)
       // 回答以問句結尾＝在等使用者決定：面板改顯示「等待你回應」，不再像在跑
       const fin = e as { answer?: string; reason?: string; isAborted?: boolean }
-      const asked = fin.isAborted !== true && (fin.reason === undefined || fin.reason === 'answer') && endsWithQuestion(fin.answer ?? '')
+      const answered = fin.isAborted !== true && (fin.reason === undefined || fin.reason === 'answer')
+      const asked = answered && endsWithQuestion(fin.answer ?? '')
       const askAt = await $.clock.now()
       await update($, askAtom, () => (asked ? { kind: 'question' as const, at: askAt } : null))
+      // 正常答完、不是問句，進行中那步卻其實沒做完（2026-12-17 Elvis：「明明在等我部署，卻顯示部署完成」，
+      // push 被 auto mode 擋下、回覆也寫了「剩下 push 到 main，接著部署」，面板照樣打勾、寫全部完成）：
+      // - 這步開始後有工具被擋下（權限規則、auto mode、hook 拒絕）→ blocked
+      // - 回覆最後一段說還有沒做的（剩下、還沒、not yet…）→ said
+      // 兩種都不打勾、不寫全部完成，結束行也改成「沒做完」
+      const all = await read($, tasksAtom)
+      const blk = await read($, blockedAtom)
+      const inProgress = all.filter(t => t.status === 'in_progress')
+      const stepBlocked = blk !== null && inProgress.some(t => typeof t.startedAt !== 'number' || blk.at >= t.startedAt)
+      const why: ProgressTask['unfinished'] =
+        !answered || asked || inProgress.length === 0 ? undefined : stepBlocked ? 'blocked' : saysUnfinished(fin.answer ?? '') ? 'said' : undefined
+      // 沒有進行中的步驟但這輪有工具被擋、之後也沒有任何一步標完成：同樣不算做完
+      const blockedAlone = answered && !asked && blk !== null && inProgress.length === 0 && !all.some(t => t.status === 'completed' && (t.doneAt ?? 0) >= blk.at)
       // 記下這輪怎麼結束的，結束行據此上色（在等背景工作的提早 return 之前記，每輪都要有）
-      const kind: TurnEnding['kind'] = asked ? 'ask' : fin.isAborted === true || (fin.reason !== undefined && fin.reason !== 'answer') ? 'stopped' : 'done'
+      const kind: TurnEnding['kind'] = asked ? 'ask' : !answered ? 'stopped' : why !== undefined || blockedAlone ? 'unfinished' : 'done'
       const durationMs = (e as { durationMs?: number }).durationMs
       if (typeof durationMs === 'number') {
         await update($, endingsAtom, prev => [...prev.slice(-(MAX_ENDINGS - 1)), { seq: (prev[prev.length - 1]?.seq ?? 0) + 1, durationMs, kind }])
       }
       // Claude 已把所有任務標成完成＝它宣告整件工作做完了：不再等背景工作。
       // 背景代理的完成通知若在回答進行中送達，不會經過 prompt.submit，等待清單會漏清、跑馬燈就一直動
-      const all = await read($, tasksAtom)
       if (all.length > 0 && all.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
       // 還在等背景工作：任務其實沒做完，先不結算。
       // 只算「進行中那步開始之後才發出去」的背景工作：比這步還早的（前幾步留下的），完成通知可能早就漏掉
@@ -797,11 +846,10 @@ export const register: Register = (on, options) => {
       // 正常答完、不是問句（不是在等使用者決定才繼續）：從沒開始的標「略過」——計畫中途改了、用不到，
       // 模型卻忘了把它拿掉；不標的話面板會一直寫「還有 n 項沒做完」（2026-12-17：已是最新版、不用更新，
       // 「拉最新版」「確認版本」兩步留在面板上）。問句結尾的留著，使用者回答後還要接著做
-      const end = e as { reason?: string; isAborted?: boolean }
-      const answered = end.isAborted !== true && (end.reason === undefined || end.reason === 'answer')
       // 問句結尾：進行中那步也留著（不補完成）。它多半正卡在等使用者回答（「要我提交並推上去嗎？」），
       // 標成完成會讓面板寫「全部完成 3/3」，旁邊卻掛著「等待你回應」，那步其實還沒做
       // （2026-12-17 Elvis 截圖：「跑測試、升版、提交」打勾了，提交根本還沒做）。等待時面板本來就不計時、不轉圈
+      // 沒做完（被擋、回覆說還有剩）：進行中那步留在進行中、標「沒做完」；還沒開始的也不算「用不到」，標未結算
       const at = await $.clock.now()
       await update($, tasksAtom, prev =>
         prev.map(t =>
@@ -809,9 +857,11 @@ export const register: Register = (on, options) => {
             ? { ...t, interrupted: true }
             : t.status === 'in_progress' && asked
             ? t
+            : t.status === 'in_progress' && why !== undefined
+            ? { ...t, unfinished: why }
             : t.status === 'in_progress'
             ? { ...t, status: 'completed' as const, doneAt: at, pct: undefined, done: undefined, total: undefined }
-            : t.status === 'pending' && answered && !asked
+            : t.status === 'pending' && answered && !asked && why === undefined
               ? { ...t, status: 'completed' as const, skipped: true, startedAt: null, doneAt: null, unsettled: undefined }
               : t.status === 'pending'
                 ? { ...t, unsettled: true }
@@ -822,6 +872,23 @@ export const register: Register = (on, options) => {
       const after = await read($, tasksAtom)
       if (after.length > 0 && after.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
     }
+    return next(e)
+  })
+
+  // 工具被拒絕：權限規則或 PreToolUse 拒絕（tool.check）、auto mode 的分類器拒絕（tool.judge、classic.PermissionDenied）。
+  // 只聽、不改結果；子代理的不算（主對話那步不一定因此沒做完）
+  on('tool.check', async ($, e, next) => {
+    const r = await next(e)
+    if (e.agentId === undefined && r.decision === 'deny') await noteBlocked($, e.tool, e.tool_use_id)
+    return r
+  })
+  on('tool.judge', async ($, e, next) => {
+    const r = await next(e)
+    if (e.agentId === undefined && r.decision === 'deny') await noteBlocked($, e.tool, e.tool_use_id)
+    return r
+  })
+  on('classic.PermissionDenied', async ($, e, next) => {
+    if (e.agent_id === undefined) await noteBlocked($, e.tool_name, e.tool_use_id)
     return next(e)
   })
 
@@ -849,7 +916,7 @@ export const register: Register = (on, options) => {
   })
 
   // 每輪結束那行（Baked for 3s · done 2:22 PM）：前面加一個有顏色的徽章，一眼看出這輪結束了、怎麼結束的。
-  // 綠＝正常答完、琥珀＝問句結尾在等你回答、紅＝被中斷或出錯。原本那行（next）原樣留著。
+  // 綠＝正常答完、琥珀＝問句結尾在等你回答、橘＝答完了但沒做完（工具被擋、回覆說還有剩）、紅＝被中斷或出錯。原本那行（next）原樣留著。
   // 只在終端機（桌面版等自己畫結尾）；還在等背景工作的那行（waitingFor）不加，那輪其實還沒做完
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
     if (!style.turnBadge || e.surface !== 'terminal' || e.props.waitingFor !== undefined) return next(e)
@@ -864,6 +931,8 @@ export const register: Register = (on, options) => {
         <Text backgroundColor={th.done} color="#1e40af" bold>{` ${s.turnDone} `}</Text>
       ) : ending.kind === 'ask' ? (
         <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
+      ) : ending.kind === 'unfinished' ? (
+        <Text backgroundColor="#f97316" color="#1f2937" bold>{` ${s.turnUnfinished} `}</Text>
       ) : (
         <Text backgroundColor="#ef4444" color="#ffffff" bold>{` ${s.turnStopped} `}</Text>
       )
@@ -1005,6 +1074,11 @@ export const register: Register = (on, options) => {
         // 工具結束＝使用者已經回答（或權限已經按了）
         await update($, askAtom, a => (a !== null && a.kind !== 'question' ? null : a))
       }
+      // 被底下拒絕（別的外掛、權限）：記下來，結算時這步不打勾。
+      // 同一個呼叫後來跑成功（例如使用者按了允許後重試）：不算被擋
+      const useId = (e as { tool_use_id?: string }).tool_use_id
+      if (ran.deny !== undefined) await noteBlocked($, String(e.tool), useId)
+      else if (ran.isError !== true && useId !== undefined) await update($, blockedAtom, b => (b !== null && b.id === useId ? null : b))
       // 太久沒回報：面板會停在同一格，看起來像當掉。在這個工具結果後面提醒模型一次（每段空檔只提醒一次）
       if (ran.deny !== undefined || ran.isError === true) return ran
       const lu = await read($, lastUpdateAtom)
@@ -1429,6 +1503,30 @@ function endsWithQuestion(answer: string): boolean {
   return /[?？]$/u.test(last)
 }
 
+// 回覆最後一段說還有沒做完的事（剩下 push、還沒部署、not yet deployed…）：進行中那步不能當成做完。
+// 只看最後一段（前面可能在講原因、講之前的狀態）；前面接了否定的不算（沒有剩下、nothing left）
+const UNFINISHED_RE = [
+  /(?<!沒有|没有|沒|没|無|无|不)(剩下|剩餘|剩余)/u,
+  /還沒|还没|尚未|未完成|沒做完|没做完|還差|还差|待辦|待办|被擋|被挡|擋下|挡下|擋住|挡住|被拒|只在本機|只在本机/u,
+  /まだ|未完了|残り|ブロックされ/u,
+  /아직|남은 작업|차단/u,
+  /todavía no|aún no|falta(n)? |pendiente|bloquead/iu,
+  /noch nicht|fehlt noch|steht noch aus|ausstehend|blockiert/iu,
+  /pas encore|reste à|il reste|en attente|bloqué/iu,
+  /\b(not yet|still (?:need|needs|have|has) to|left to do|(?<!no |nothing )remaining|(?<!nothing )(?:is|are) left|blocked|(?:was|were) denied|(?:has|have)(?:n't| not)(?: been| yet)? (?:pushed|deployed|committed|merged|released|published)|(?<!no )pending)\b/iu,
+]
+function saysUnfinished(answer: string): boolean {
+  const paras = answer.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(p => p.length > 0)
+  const last = paras[paras.length - 1] ?? ''
+  return UNFINISHED_RE.some(re => re.test(last))
+}
+
+// 主對話有工具被拒絕：記下哪個、什麼時候（結算時比對進行中那步的開始時間）
+async function noteBlocked($: EngineInterface, tool: string, id?: string): Promise<void> {
+  const at = await $.clock.now()
+  await update($, blockedAtom, () => ({ tool, at, ...(id !== undefined ? { id } : {}) }))
+}
+
 // 還在有效期內的背景工作（頂層函式宣告：驗證器只允許把 $ 傳給這種函式）
 async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
   const now = await $.clock.now()
@@ -1509,6 +1607,9 @@ function claimEnding(id: string, durationMs: number, endings: readonly TurnEndin
 function rowTime(t: ProgressTask, now: number, s: Strings, sinceTools = 0, asking = false): string {
   // 回答被中斷時還在進行中：不再計時，也不假裝完成
   if (t.interrupted) return s.interrupted
+  // 回答結束時沒做完：工具被擋下、或回覆說還有剩（不打勾、不計時）
+  if (t.unfinished === 'blocked') return s.unfinishedBlocked
+  if (t.unfinished === 'said') return s.unfinishedSaid
   // 用不到、回答結束時略過的步驟
   if (t.skipped) return s.skipped
   // 在等使用者回答：這段時間不算這一步在做事，停表
@@ -1664,6 +1765,9 @@ function toolSpec(isDeferred: boolean): ToolSpec {
         + 'total counts units you will finish and report one by one within this task; work done in one tool call (writing one file, running one script) is total 1, not the number of items it handles. '
         + 'List all steps in the first call. When a step finishes, mark it completed and the next in_progress as the first call of the next tool batch (same turn: a call alone costs a whole turn). '
         + 'Do not list writing the reply as a step and do not send a final update: when the reply ends, the in-progress task is completed automatically. '
+        // 自動完成只在真的做完時才對：被擋下、或回覆說還有剩，面板改標「沒做完」（見 turn.complete）
+        + 'It is not, and shows as not done, if a tool call in it was blocked or denied, or your last paragraph says work is left (still to push, not yet deployed). '
+        + 'If you finished it another way after a blocked call, mark it completed yourself. '
         + 'Write titles in the language you reply in: the user reads them. '
         // 面板只認得以問號結尾的回覆（見 endsWithQuestion）：要使用者回答或給東西時，請模型把最後一段寫成問句
         + 'If you need the user to answer, decide or send something, end the reply with that as a question (? or ？): the panel then shows "waiting for your reply".',
