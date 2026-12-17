@@ -1,8 +1,9 @@
 {
   "name": "task-progress",
-  "version": "0.2.28",
+  "version": "0.2.29",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "types": "./types/index.d.ts",
+  "network": { "hosts": ["api.github.com"] },
   "userConfig": {
     "language": {
       "type": "string",
@@ -121,6 +122,16 @@
       "type": "string",
       "title": "Color the line that ends each reply",
       "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "updateCheck": {
+      "type": "string",
+      "title": "Check for updates",
+      "description": "on=compare the version running in this session, the one installed on this computer and the latest on GitHub when a session starts (and every 6 hours), and pin a line under the prompt saying what to run when they differ (/task-progress update or /reload-plugins); off=never check",
       "default": "on",
       "options": [
         "on",

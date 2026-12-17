@@ -49,6 +49,16 @@ After installing, run `/reload-plugins` or start a new session.
 
 ### Update
 
+**The plugin tells you when it is out of date.** There are three versions at play: the latest on GitHub, the one installed on this computer, and the one running in this session (`claude plugin update` replaces the installed copy only; a running session keeps the old one until `/reload-plugins`). When a session starts, and every 6 hours after, the plugin compares the three and, when they differ, pins one line under the prompt saying what to run:
+
+- `task-progress: GitHub has 0.2.29, this computer has 0.2.28. Run /task-progress update`
+- `task-progress: 0.2.29 is installed, but this session still runs 0.2.28. Run /reload-plugins`
+
+| Command | What it does |
+|---|---|
+| `/task-progress version` | Shows the three versions and what to run, if anything |
+| `/task-progress update` | Updates the marketplace, then the plugin, and checks the new version really is installed; then run `/reload-plugins` |
+
 Third-party marketplaces don't auto-update by default, so you won't get new versions or any update notice unless you turn it on. To get updates automatically: run `/plugin`, open the **Marketplaces** tab, select `claude-code-task-progress`, and turn on auto-update. Claude Code then checks for new versions in the background after a session starts, and shows `Plugin updated: … · Run /reload-plugins to apply` when one is installed.
 
 To update by hand instead:
@@ -60,7 +70,13 @@ claude plugin update task-progress
 
 Then run `/reload-plugins` or start a new session.
 
-> For maintainers: Claude Code uses the `version` field in `.claude-plugin/plugin.json` to decide whether to fetch again. If you change the code without bumping the version, the cache keeps serving the old copy and your changes never load. Bump the version on every release.
+> For maintainers: Claude Code uses the `version` field in `.claude-plugin/plugin.json` to decide whether to fetch again. If you change the code without bumping the version, every computer keeps the old copy and thinks it is up to date. Release with one command instead of by hand:
+>
+> ```bash
+> scripts/release.sh -m "what changed"          # 0.2.28 → 0.2.29; also: minor, major, or an exact version
+> ```
+>
+> It releases only from `main` and only when this copy is not behind GitHub; runs the tests and `claude plugin validate` and stops on any failure; bumps the version; commits and pushes; waits until GitHub serves the new version; then updates this computer and checks it took. All that is left is `/reload-plugins` in each open session; other computers show the pinned line above and catch up with `/task-progress update`.
 
 ## Usage
 
@@ -117,6 +133,7 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - the panel always shows up when it should: a reply that ends on a question shows "⏸ Waiting for your reply" even with no tasks (for example a plain chat reply); and if Claude uses a tool before reporting any task, the call is refused with a note to call set_tasks first, so a job with tools always has a panel (ToolSearch, other task tools and questions to you are never refused; at most 4 refusals per turn; turn off with the new "Require a progress report before tools" option) (since 0.2.26).
 > - every reply now ends with a colored badge in front of the terminal's closing line (`Baked for 3s`), so even a plain chat reply with no panel shows at a glance that it has finished and how: green "✔ Done", amber "⏸ Waiting for your reply" when it ends on a question, red "✖ Stopped" when it was interrupted or hit an error; the line itself is kept as is, and a line still waiting on background work gets no badge; turn off with the new "Color the line that ends each reply" option (since 0.2.27).
 > - the reply-end badge now sits on the same row as `Worked for 22s` instead of a row of its own above it, pushing the line down and to the right; and a reply that ends on a question no longer ticks off the step in progress: it is usually the step waiting on your answer ("Shall I commit and push?"), so the panel no longer reads "All done 3/3" beside "⏸ Waiting for your reply" (since 0.2.28).
+> - the plugin now checks its own version: when a session starts (and every 6 hours) it compares the version running in this session, the one installed on this computer and the latest on GitHub, and when they differ pins one line under the prompt saying what to run (`/task-progress update` or `/reload-plugins`); `/task-progress version` shows all three, `/task-progress update` updates the marketplace and the plugin and checks it took; turn off with the new "Check for updates" option. For maintainers, `scripts/release.sh` releases in one command (since 0.2.29).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -154,7 +171,8 @@ Add `pluginConfigs` to `~/.claude/settings.json`. The key format is `task-progre
         "trackStyle": "filled",
         "showWorking": "on",
         "spinnerProgress": "on",
-        "turnBadge": "on"
+        "turnBadge": "on",
+        "updateCheck": "on"
       }
     }
   }
@@ -243,6 +261,13 @@ The `candy` style has its own icons: pending ⏸, in progress ⚡, done 💎, un
 |---|---|
 | `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
 | `off` | Leave the line alone |
+
+### Check for updates `updateCheck`
+
+| Value | Look |
+|---|---|
+| `on` (default) | When a session starts and every 6 hours, compare the running, installed and GitHub versions; when they differ, pin a line under the prompt saying what to run (see [Update](#update)) |
+| `off` | Never check (no request to GitHub, no `claude` command run) |
 
 ### Unfilled part style `trackStyle`
 
@@ -343,13 +368,13 @@ This plugin uses only the **task list** to draw the progress panel. Below is wha
 **What it does not read:** your conversation, files, code, or command output. When you send a new prompt it does exactly one thing: clear the old tasks from the panel. It does not read the text of your prompt.
 
 **What it does not do:**
-- It does not use the network, and does not upload or send any data to anyone.
-- It does not read or write your files, and does not run any commands.
+- It does not upload or send any of your data to anyone. Its one network request is the update check: it reads this plugin's own `.claude-plugin/plugin.json` from GitHub (`api.github.com`), which sends nothing of yours beyond what any web request carries (your IP address). Turn it off with `updateCheck: off`.
+- It does not write your files. It reads one file, its own `plugin.json`, for the version it is running. It runs one command, `claude`, only to list installed plugins and marketplaces for the update check, and to update this plugin when you type `/task-progress update`.
 - It does not call a model itself.
 
 **You can verify it yourself:**
 - All of the code is a single file, `hooks/register.tsx`, about 600 lines, which you can read directly.
-- Run `claude plugin validate <folder>` and the engine lists every capability this plugin uses. Currently only: timers, reading the current time, registering the slash command and the `set_tasks` tool, reading and writing this session's task state, one local setting (the saver switch), and UI components. There are no file, command or network entries.
+- Run `claude plugin validate <folder>` and the engine lists every capability this plugin uses. Currently only: timers, reading the current time, registering the slash command and the `set_tasks` tool, reading and writing this session's task state, one local setting (the saver switch), and UI components. Since 0.2.29 also: reading its own `plugin.json`, running `claude` for the update check, and the host `api.github.com`; nothing else.
 - The only data that persists is the `/task-progress saver` switch (one on/off value), stored in Claude Code's plugin storage. Tasks themselves live only in the current session.
 
 **Two technical details, stated honestly:**
@@ -361,6 +386,7 @@ This plugin uses only the **task list** to draw the progress panel. Below is wha
 - **No panel at all**: first type `/task-progress demo`. If it appears, the mod works and there's just no task data right now; if not, run `/reload-plugins` and check that `claude plugin list` shows `task-progress`.
 - **You typed it in Claude chat (claude.ai or the desktop app's Chat tab)**: the plugin loads only in Claude Code sessions, not the chat interface. Switch to the desktop app's **Code** tab.
 - **`⏸` or the hatching shows as boxes, or widths are off**: your terminal font is missing glyphs. Switch to a font that supports them, or set `iconSet` to `minimal` and `barStyle` to `blocks`.
+- **An update "didn't take"**: type `/task-progress version`. It shows which of the three is behind: GitHub newer than this computer → `/task-progress update`; installed newer than this session → `/reload-plugins`. If `/task-progress update` names the step that failed (for example the marketplace could not be fetched), fix that and run it again.
 - **You see `task-progress: This mod reloaded after a change to its files.`**: this is Claude Code's normal notice after you edit the mod's files.
 
 ## Tested environment
@@ -374,6 +400,7 @@ Windows 11; the Claude Code terminal (CLI) and the Claude desktop app's Code tab
 .claude-plugin/marketplace.json   # lets this repo be installed as a marketplace
 hooks/hooks.json                  # points to the hooks module
 hooks/register.tsx                # the mod itself
+scripts/release.sh                # one-command release (tests, bump, push, check GitHub, update this computer)
 skills/track-progress/SKILL.md    # tells Claude to report with set_tasks
 types/index.d.ts                  # state type declarations
 docs/                             # screenshots for the README (*.en.png: English)

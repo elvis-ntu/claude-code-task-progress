@@ -49,6 +49,16 @@ claude plugin install task-progress --marketplace elvis-ntu/claude-code-task-pro
 
 ### 更新
 
+**外掛會告訴你它是不是舊的。** 同時有三個版本：GitHub 上最新的、這台電腦裝的、這個 session 正在跑的（`claude plugin update` 只換裝好的那份，正在跑的要 `/reload-plugins` 才換）。開 session 時（之後每 6 小時）外掛會比對這三個，對不上時在提示列下方釘一行，講清楚該打什麼：
+
+- `task-progress：GitHub 上是 0.2.29，這台電腦是 0.2.28。請打 /task-progress update`
+- `task-progress：已裝 0.2.29，但這個 session 還在跑 0.2.28。請打 /reload-plugins`
+
+| 指令 | 做什麼 |
+|---|---|
+| `/task-progress version` | 列出三個版本，以及要不要做什麼 |
+| `/task-progress update` | 先更新 marketplace 再更新外掛，並確認新版真的裝上了；之後打 `/reload-plugins` |
+
 第三方 marketplace 預設不會自動更新，沒打開的話不會收到新版，也不會有任何更新提醒。想自動收到更新：執行 `/plugin`，進 **Marketplaces** 分頁，選 `claude-code-task-progress`，把 auto-update 打開。之後 Claude Code 會在 session 開始後於背景檢查新版，裝好時顯示 `Plugin updated: … · Run /reload-plugins to apply`。
 
 或手動更新：
@@ -60,7 +70,13 @@ claude plugin update task-progress
 
 然後執行 `/reload-plugins`，或開一個新的 session。
 
-> 給維護者：Claude Code 靠 `.claude-plugin/plugin.json` 的 `version` 判斷要不要重新抓取。改了程式卻沒升版號，cache 會一直用舊版，改動永遠不會載入。每次發佈都要遞增版號。
+> 給維護者：Claude Code 靠 `.claude-plugin/plugin.json` 的 `version` 判斷要不要重新抓取。改了程式卻沒升版號，每台電腦都會留著舊版、還以為自己是最新的。不要手動發版，用一個指令：
+>
+> ```bash
+> scripts/release.sh -m "這版改了什麼"          # 0.2.28 → 0.2.29；也可以 minor、major 或指定版本
+> ```
+>
+> 它只從 `main` 發，而且這份不能落後 GitHub；先跑測試和 `claude plugin validate`，任何一項失敗就停；升版號；提交並推上去；等到 GitHub 真的是新版；再更新這台電腦並確認裝上了。剩下只要在每個開著的 session 打 `/reload-plugins`；別台電腦會看到上面那行提示，打 `/task-progress update` 就跟上。
 
 ## 使用
 
@@ -117,6 +133,7 @@ claude plugin update task-progress
 > - 面板該出現時一定出現：回答以問句結尾時，就算沒有任務（例如只是聊天）也會顯示「⏸ 等待你回應」；Claude 沒回報任何任務就想用工具時，那次呼叫會被擋下並請它先 set_tasks，所以用到工具的工作一定有面板（ToolSearch、其他任務工具、問你的工具不擋；同一輪最多擋 4 次；可用新選項「Require a progress report before tools」關掉）（0.2.26 起）。
 > - 每則回覆結束時，終端機裡收尾的那行（`Baked for 3s`）前面會加上一個有顏色的徽章，就算是沒有面板的純聊天，也一眼看得出已經結束、怎麼結束的：綠色「✔ 完成」、以問句結尾時琥珀色「⏸ 等待你回應」、被中斷或出錯時紅色「✖ 中斷」；原本那行照樣保留，還在等背景工作的那行不加；可用新選項「Color the line that ends each reply」關掉（0.2.27 起）。
 > - 回覆結束徽章改成跟 `Worked for 22s` 在同一行，不再自己佔一行、把那行字擠到下一行還往右縮；以問句結尾的回覆也不再把進行中那步打勾：它多半正在等你回答（「要我提交並推上去嗎？」），面板不會再一邊寫「全部完成 3/3」、一邊掛著「⏸ 等待你回應」（0.2.28 起）。
+> - 外掛會自己檢查版本：開 session 時（之後每 6 小時）比對這個 session 正在跑的、這台電腦裝的、GitHub 上最新的三個版本，對不上時在提示列下方釘一行，講清楚該打什麼（`/task-progress update` 或 `/reload-plugins`）；`/task-progress version` 列出三個版本，`/task-progress update` 依序更新 marketplace 和外掛並確認真的裝上；可用新選項「Check for updates」關掉。給維護者：`scripts/release.sh` 一個指令發版（0.2.29 起）。
 
 待辦 0%、完成 100%。進行中的任務用 `set_tasks` 回報時，百分比是 `done ÷ total` 算出來的真實數字（上限 99%，完成後才變 100%），右側也會顯示 `3/10` 這樣的數量。
 
@@ -154,7 +171,8 @@ claude plugin update task-progress
         "trackStyle": "filled",
         "showWorking": "on",
         "spinnerProgress": "on",
-        "turnBadge": "on"
+        "turnBadge": "on",
+        "updateCheck": "on"
       }
     }
   }
@@ -243,6 +261,13 @@ claude plugin update task-progress
 |---|---|
 | `on`（預設） | 在終端機每則回覆收尾的那行（`Baked for 3s`）前面加上有顏色的徽章：綠色「✔ 完成」、以問句結尾時琥珀色「⏸ 等待你回應」、被中斷或出錯時紅色「✖ 中斷」。沒有任務時也會顯示 |
 | `off` | 不修改那一行 |
+
+### 檢查更新 `updateCheck`
+
+| 值 | 效果 |
+|---|---|
+| `on`（預設） | 開 session 時和之後每 6 小時，比對正在跑的、這台裝的、GitHub 上的版本；對不上時在提示列下方釘一行說該打什麼（見[更新](#更新)） |
+| `off` | 不檢查（不連 GitHub，也不執行 `claude` 指令） |
 
 ### 未完成部分的樣式 `trackStyle`
 
@@ -343,13 +368,13 @@ claude plugin update task-progress
 **它不讀什麼：** 你的對話內容、檔案、程式碼、命令的輸出。你送出新提問時，它只做一件事：把面板上的舊任務清掉，不會讀你提問的文字。
 
 **它不做什麼：**
-- 不連網，不上傳或傳送任何資料給任何人。
-- 不讀寫你的檔案，不執行任何命令。
+- 不上傳或傳送你的任何資料給任何人。唯一的網路請求是檢查更新：從 GitHub（`api.github.com`）讀這個外掛自己的 `.claude-plugin/plugin.json`，除了任何網路請求都會帶的 IP 位址，不送出你的任何東西。用 `updateCheck: off` 可以關掉。
+- 不寫你的檔案。只讀一個檔案：自己的 `plugin.json`，用來知道正在跑哪一版。只執行一個命令 `claude`：檢查更新時列出已裝的外掛和 marketplace，以及你打 `/task-progress update` 時更新這個外掛。
 - 不自己呼叫模型。
 
 **你可以自己驗證：**
 - 全部程式只有一個檔案：`hooks/register.tsx`，約六百行，可以直接讀。
-- 執行 `claude plugin validate <資料夾>`，引擎會列出這個 plugin 用到的所有功能。目前只有：計時器、讀取目前時間、註冊斜線指令與 `set_tasks` 工具、讀寫這個 session 的任務狀態、一個本機設定值（省 token 開關）、畫面元件。沒有檔案、命令、網路的項目。
+- 執行 `claude plugin validate <資料夾>`，引擎會列出這個 plugin 用到的所有功能。目前只有：計時器、讀取目前時間、註冊斜線指令與 `set_tasks` 工具、讀寫這個 session 的任務狀態、一個本機設定值（省 token 開關）、畫面元件。0.2.29 起另外有：讀自己的 `plugin.json`、為了檢查更新執行 `claude`、連線 `api.github.com`；沒有別的。
 - 唯一會留存的資料是 `/task-progress saver` 的開關（一個開或關），存在 Claude Code 的 plugin 儲存空間。任務本身只存在這個 session 裡。
 
 **兩個要誠實說明的技術細節：**
@@ -361,6 +386,7 @@ claude plugin update task-progress
 - **完全沒有面板**：先輸入 `/task-progress demo`。有出現代表 mod 正常，只是目前沒有任務資料；沒出現請執行 `/reload-plugins`，再確認 `claude plugin list` 裡有 `task-progress`。
 - **是在 Claude 聊天（claude.ai 或桌面版的 Chat 分頁）裡輸入的**：plugin 只在 Claude Code 的 session 裡載入，聊天介面不會，要切到桌面版的 **Code** 分頁。
 - **`⏸` 或斜線顯示成方框、寬度跑掉**：這是終端機字型缺字。換一個有支援的字型，或把 `iconSet` 改成 `minimal`、`barStyle` 改成 `blocks`。
+- **更新「沒有成功」**：打 `/task-progress version`，它會指出三個版本裡哪一個落後：GitHub 比這台新 → `/task-progress update`；裝好的比這個 session 新 → `/reload-plugins`。如果 `/task-progress update` 回報卡在哪一步（例如抓不到 marketplace），處理好再打一次。
 - **畫面出現 `task-progress: This mod reloaded after a change to its files.`**：這是 Claude Code 在你改了 mod 檔案後的正常提示。
 
 ## 測試環境
@@ -374,6 +400,7 @@ Windows 11；Claude Code 終端機（CLI）與 Claude 桌面版的 Code 分頁�
 .claude-plugin/marketplace.json   # 讓這個 repo 能當 marketplace 安裝
 hooks/hooks.json                  # 指向 hooks 模組
 hooks/register.tsx                # mod 本體
+scripts/release.sh                # 一個指令發版（測試、升版號、推上去、確認 GitHub、更新這台電腦）
 skills/track-progress/SKILL.md    # 提醒 Claude 用 set_tasks 回報進度
 types/index.d.ts                  # 狀態的型別宣告
 docs/                             # README 用的截圖

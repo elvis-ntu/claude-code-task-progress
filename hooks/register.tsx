@@ -135,7 +135,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
     updated: n => `Updated ${n} task${n === 1 ? '' : 's'}`,
     finished: items => `; done: ${items.map(i => `${i.title} (took ${i.took})`).join(', ')}`,
-    commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode, saver status shows whether it is on',
+    commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode, saver status shows whether it is on, version shows the running, installed and GitHub versions, update installs the GitHub version',
     cleared: 'Task progress cleared.',
     demoLoaded: 'Sample tasks loaded; look above the prompt.',
     saverOn:
@@ -171,7 +171,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `已更新 ${n} 個任務`,
     finished: items => `；完成：${items.map(i => `${i.title}（用 ${i.took}）`).join('、')}`,
-    commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式，saver status 查看目前開或關',
+    commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式，saver status 查看目前開或關，version 看正在跑、這台裝的、GitHub 上的版本，update 更新到 GitHub 上的版本',
     cleared: '已清空任務進度。',
     demoLoaded: '已載入範例任務，請看輸入框上方。',
     saverOn:
@@ -207,7 +207,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `已更新 ${n} 个任务`,
     finished: items => `；完成：${items.map(i => `${i.title}（用时 ${i.took}）`).join('、')}`,
-    commandDesc: '任务进度面板：list 列出全部任务，demo 显示示例，clear 清空，saver 切换省 token 模式，saver status 查看当前是否开启',
+    commandDesc: '任务进度面板：list 列出全部任务，demo 显示示例，clear 清空，saver 切换省 token 模式，saver status 查看当前是否开启，version 查看正在跑、这台装的、GitHub 上的版本，update 更新到 GitHub 上的版本',
     cleared: '已清空任务进度。',
     demoLoaded: '已加载示例任务，请看输入框上方。',
     saverOn:
@@ -243,7 +243,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} 件のタスクを更新`,
     finished: items => `；完了：${items.map(i => `${i.title}（${i.took}）`).join('、')}`,
-    commandDesc: 'タスク進捗パネル：list で全タスクを表示、demo でサンプル表示、clear で消去、saver で token 節約モードを切り替え、saver status で現在の状態を表示',
+    commandDesc: 'タスク進捗パネル：list で全タスクを表示、demo でサンプル表示、clear で消去、saver で token 節約モードを切り替え、saver status で現在の状態を表示、version で実行中・インストール済み・GitHub のバージョンを表示、update で GitHub の版に更新',
     cleared: 'タスク進捗を消去しました。',
     demoLoaded: 'サンプルタスクを読み込みました。入力欄の上をご覧ください。',
     saverOn:
@@ -279,7 +279,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `작업 ${n}개 업데이트됨`,
     finished: items => `; 완료: ${items.map(i => `${i.title} (${i.took} 소요)`).join(', ')}`,
-    commandDesc: '작업 진행 패널: list는 모든 작업 표시, demo는 예시 표시, clear는 비우기, saver는 토큰 절약 모드 전환, saver status는 현재 상태 표시',
+    commandDesc: '작업 진행 패널: list는 모든 작업 표시, demo는 예시 표시, clear는 비우기, saver는 토큰 절약 모드 전환, saver status는 현재 상태 표시, version은 실행 중·설치됨·GitHub 버전 표시, update는 GitHub 버전으로 업데이트',
     cleared: '작업 진행을 비웠습니다.',
     demoLoaded: '예시 작업을 불러왔습니다. 입력창 위를 보세요.',
     saverOn:
@@ -316,7 +316,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} tarea${n === 1 ? ' actualizada' : 's actualizadas'}`,
     finished: items => `; hechas: ${items.map(i => `${i.title} (tardó ${i.took})`).join(', ')}`,
-    commandDesc: 'Panel de progreso: list muestra todas las tareas, demo muestra un ejemplo, clear lo vacía, saver activa o desactiva el modo de ahorro de tokens, saver status indica si está activo',
+    commandDesc: 'Panel de progreso: list muestra todas las tareas, demo muestra un ejemplo, clear lo vacía, saver activa o desactiva el modo de ahorro de tokens, saver status indica si está activo, version muestra las versiones en uso, instalada y de GitHub, update instala la de GitHub',
     cleared: 'Progreso de tareas borrado.',
     demoLoaded: 'Tareas de ejemplo cargadas; mira encima del cuadro de texto.',
     saverOn:
@@ -353,7 +353,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} Aufgabe${n === 1 ? '' : 'n'} aktualisiert`,
     finished: items => `; erledigt: ${items.map(i => `${i.title} (Dauer ${i.took})`).join(', ')}`,
-    commandDesc: 'Fortschrittsanzeige: list zeigt alle Aufgaben, demo zeigt ein Beispiel, clear leert sie, saver schaltet den Token-Sparmodus um, saver status zeigt, ob er an ist',
+    commandDesc: 'Fortschrittsanzeige: list zeigt alle Aufgaben, demo zeigt ein Beispiel, clear leert sie, saver schaltet den Token-Sparmodus um, saver status zeigt, ob er an ist, version zeigt laufende, installierte und GitHub-Version, update installiert die GitHub-Version',
     cleared: 'Aufgabenfortschritt geleert.',
     demoLoaded: 'Beispielaufgaben geladen; schau über das Eingabefeld.',
     saverOn:
@@ -390,7 +390,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} tâche${n === 1 ? ' mise' : 's mises'} à jour`,
     finished: items => `; terminées : ${items.map(i => `${i.title} (durée ${i.took})`).join(', ')}`,
-    commandDesc: 'Panneau de progression : list affiche toutes les tâches, demo montre un exemple, clear le vide, saver active ou désactive le mode économie de tokens, saver status indique s’il est actif',
+    commandDesc: 'Panneau de progression : list affiche toutes les tâches, demo montre un exemple, clear le vide, saver active ou désactive le mode économie de tokens, saver status indique s’il est actif, version affiche les versions en cours, installée et sur GitHub, update installe celle de GitHub',
     cleared: 'Progression des tâches effacée.',
     demoLoaded: 'Tâches d’exemple chargées ; regardez au-dessus de la zone de saisie.',
     saverOn:
@@ -475,8 +475,255 @@ function getS($: EngineInterface, pref: unknown): Promise<Strings> {
   return (stringsCache ??= resolveLang($, pref).then(l => STR[l]))
 }
 
+// ---------- 版本檢查（2026-12-17 Elvis：「常常更新失敗，在不同電腦上更新失敗，電腦又以為我更新了」）----------
+// 同時有三個版本：GitHub 上最新的、這台電腦裝好的、這個 session 正在跑的。`claude plugin update` 只換裝好的那份，
+// 正在跑的要 /reload-plugins 才換；自動更新要等第一則訊息後再隨機等最多 10 分鐘，失敗也不吭聲。
+// 所以外掛自己比對三個版本，對不上時在提示列下方釘一行，講清楚落後在哪一層、該打什麼
+type VersionInfo = { running: string | null; installed: string | null; latest: string | null; id: string | null; repo: string | null }
+type UpdStrings = {
+  behind: (latest: string, have: string) => string
+  reload: (installed: string, running: string) => string
+  report: (running: string, installed: string, latest: string) => string
+  upToDate: string
+  unknown: string
+  notInstalled: string
+  updated: (v: string) => string
+  already: (v: string) => string
+  failed: (step: string, why: string) => string
+  stillBehind: (installed: string, latest: string) => string
+}
+const UPD: Record<Lang, UpdStrings> = {
+  en: {
+    behind: (l, h) => `task-progress: GitHub has ${l}, this computer has ${h}. Run /task-progress update`,
+    reload: (i, r) => `task-progress: ${i} is installed, but this session still runs ${r}. Run /reload-plugins`,
+    report: (r, i, l) => `task-progress versions\n  running in this session: ${r}\n  installed on this computer: ${i}\n  latest on GitHub: ${l}`,
+    upToDate: 'All three match: up to date.',
+    unknown: 'unknown',
+    notInstalled: 'task-progress is not installed from a marketplace on this computer (perhaps loaded with --plugin-dir), so there is nothing to update.',
+    updated: v => `Installed ${v}. Run /reload-plugins to switch this session to it.`,
+    already: v => `This computer already has the latest (${v}).`,
+    failed: (s, w) => `Update failed at "${s}": ${w}`,
+    stillBehind: (i, l) => `After updating, this computer still has ${i} while GitHub has ${l}. Run: claude plugin marketplace update, then claude plugin update.`,
+  },
+  'zh-TW': {
+    behind: (l, h) => `task-progress：GitHub 上是 ${l}，這台電腦是 ${h}。請打 /task-progress update`,
+    reload: (i, r) => `task-progress：已裝 ${i}，但這個 session 還在跑 ${r}。請打 /reload-plugins`,
+    report: (r, i, l) => `task-progress 版本\n  這個 session 正在跑：${r}\n  這台電腦裝的：${i}\n  GitHub 上最新的：${l}`,
+    upToDate: '三個一致：已是最新。',
+    unknown: '不明',
+    notInstalled: '這台電腦的 task-progress 不是從 marketplace 安裝的（可能是用 --plugin-dir 載入），沒有東西可以更新。',
+    updated: v => `已安裝 ${v}。請打 /reload-plugins，讓這個 session 換成新版。`,
+    already: v => `這台電腦已經是最新的（${v}）。`,
+    failed: (s, w) => `更新失敗，卡在「${s}」：${w}`,
+    stillBehind: (i, l) => `更新後這台電腦還是 ${i}，GitHub 上是 ${l}。請手動執行 claude plugin marketplace update，再 claude plugin update。`,
+  },
+  'zh-CN': {
+    behind: (l, h) => `task-progress：GitHub 上是 ${l}，这台电脑是 ${h}。请输入 /task-progress update`,
+    reload: (i, r) => `task-progress：已装 ${i}，但这个 session 还在跑 ${r}。请输入 /reload-plugins`,
+    report: (r, i, l) => `task-progress 版本\n  这个 session 正在跑：${r}\n  这台电脑装的：${i}\n  GitHub 上最新的：${l}`,
+    upToDate: '三个一致：已是最新。',
+    unknown: '未知',
+    notInstalled: '这台电脑的 task-progress 不是从 marketplace 安装的（可能是用 --plugin-dir 加载），没有东西可以更新。',
+    updated: v => `已安装 ${v}。请输入 /reload-plugins，让这个 session 换成新版。`,
+    already: v => `这台电脑已经是最新的（${v}）。`,
+    failed: (s, w) => `更新失败，卡在「${s}」：${w}`,
+    stillBehind: (i, l) => `更新后这台电脑还是 ${i}，GitHub 上是 ${l}。请手动执行 claude plugin marketplace update，再 claude plugin update。`,
+  },
+  ja: {
+    behind: (l, h) => `task-progress：GitHub は ${l}、このコンピューターは ${h} です。/task-progress update を実行してください`,
+    reload: (i, r) => `task-progress：${i} をインストール済みですが、このセッションはまだ ${r} です。/reload-plugins を実行してください`,
+    report: (r, i, l) => `task-progress のバージョン\n  このセッションで実行中：${r}\n  このコンピューターにインストール済み：${i}\n  GitHub の最新：${l}`,
+    upToDate: '3 つとも一致：最新です。',
+    unknown: '不明',
+    notInstalled: 'このコンピューターの task-progress はマーケットプレイスからインストールされていません（--plugin-dir で読み込んでいる可能性があります）。更新するものはありません。',
+    updated: v => `${v} をインストールしました。/reload-plugins でこのセッションを切り替えてください。`,
+    already: v => `このコンピューターは最新です（${v}）。`,
+    failed: (s, w) => `「${s}」で更新に失敗しました：${w}`,
+    stillBehind: (i, l) => `更新後もこのコンピューターは ${i}、GitHub は ${l} です。claude plugin marketplace update の後に claude plugin update を実行してください。`,
+  },
+  ko: {
+    behind: (l, h) => `task-progress: GitHub는 ${l}, 이 컴퓨터는 ${h}입니다. /task-progress update를 실행하세요`,
+    reload: (i, r) => `task-progress: ${i}이(가) 설치되었지만 이 세션은 아직 ${r}입니다. /reload-plugins를 실행하세요`,
+    report: (r, i, l) => `task-progress 버전\n  이 세션에서 실행 중: ${r}\n  이 컴퓨터에 설치됨: ${i}\n  GitHub 최신: ${l}`,
+    upToDate: '세 개 모두 일치: 최신입니다.',
+    unknown: '알 수 없음',
+    notInstalled: '이 컴퓨터의 task-progress는 마켓플레이스에서 설치되지 않았습니다(--plugin-dir로 불러왔을 수 있음). 업데이트할 것이 없습니다.',
+    updated: v => `${v}을(를) 설치했습니다. /reload-plugins로 이 세션을 전환하세요.`,
+    already: v => `이 컴퓨터는 이미 최신입니다(${v}).`,
+    failed: (s, w) => `"${s}" 단계에서 업데이트 실패: ${w}`,
+    stillBehind: (i, l) => `업데이트 후에도 이 컴퓨터는 ${i}, GitHub는 ${l}입니다. claude plugin marketplace update 후 claude plugin update를 실행하세요.`,
+  },
+  es: {
+    behind: (l, h) => `task-progress: GitHub tiene ${l} y este equipo ${h}. Ejecute /task-progress update`,
+    reload: (i, r) => `task-progress: ${i} está instalada, pero esta sesión sigue con ${r}. Ejecute /reload-plugins`,
+    report: (r, i, l) => `Versiones de task-progress\n  en esta sesión: ${r}\n  instalada en este equipo: ${i}\n  última en GitHub: ${l}`,
+    upToDate: 'Las tres coinciden: está al día.',
+    unknown: 'desconocida',
+    notInstalled: 'task-progress no está instalado desde un marketplace en este equipo (quizá se cargó con --plugin-dir), así que no hay nada que actualizar.',
+    updated: v => `Instalada la ${v}. Ejecute /reload-plugins para pasar esta sesión a ella.`,
+    already: v => `Este equipo ya tiene la última (${v}).`,
+    failed: (s, w) => `La actualización falló en «${s}»: ${w}`,
+    stillBehind: (i, l) => `Tras actualizar, este equipo sigue con ${i} y GitHub tiene ${l}. Ejecute claude plugin marketplace update y luego claude plugin update.`,
+  },
+  de: {
+    behind: (l, h) => `task-progress: GitHub hat ${l}, dieser Rechner ${h}. Führen Sie /task-progress update aus`,
+    reload: (i, r) => `task-progress: ${i} ist installiert, diese Sitzung läuft aber noch mit ${r}. Führen Sie /reload-plugins aus`,
+    report: (r, i, l) => `task-progress-Versionen\n  in dieser Sitzung: ${r}\n  auf diesem Rechner installiert: ${i}\n  neueste auf GitHub: ${l}`,
+    upToDate: 'Alle drei stimmen überein: aktuell.',
+    unknown: 'unbekannt',
+    notInstalled: 'task-progress ist auf diesem Rechner nicht aus einem Marketplace installiert (vielleicht mit --plugin-dir geladen), es gibt also nichts zu aktualisieren.',
+    updated: v => `${v} installiert. Führen Sie /reload-plugins aus, um diese Sitzung umzustellen.`,
+    already: v => `Dieser Rechner hat bereits die neueste (${v}).`,
+    failed: (s, w) => `Aktualisierung bei „${s}“ fehlgeschlagen: ${w}`,
+    stillBehind: (i, l) => `Nach der Aktualisierung hat dieser Rechner noch ${i}, GitHub ${l}. Führen Sie claude plugin marketplace update und dann claude plugin update aus.`,
+  },
+  fr: {
+    behind: (l, h) => `task-progress : GitHub a la ${l}, cet ordinateur la ${h}. Lancez /task-progress update`,
+    reload: (i, r) => `task-progress : la ${i} est installée, mais cette session tourne encore en ${r}. Lancez /reload-plugins`,
+    report: (r, i, l) => `Versions de task-progress\n  dans cette session : ${r}\n  installée sur cet ordinateur : ${i}\n  dernière sur GitHub : ${l}`,
+    upToDate: 'Les trois concordent : à jour.',
+    unknown: 'inconnue',
+    notInstalled: 'task-progress n’est pas installé depuis un marketplace sur cet ordinateur (peut-être chargé avec --plugin-dir) : rien à mettre à jour.',
+    updated: v => `${v} installée. Lancez /reload-plugins pour y passer cette session.`,
+    already: v => `Cet ordinateur a déjà la dernière (${v}).`,
+    failed: (s, w) => `La mise à jour a échoué à « ${s} » : ${w}`,
+    stillBehind: (i, l) => `Après la mise à jour, cet ordinateur a encore la ${i} et GitHub la ${l}. Lancez claude plugin marketplace update puis claude plugin update.`,
+  },
+}
+// 開 session 後等一下再查（不拖慢開場），之後每隔這麼久再查一次（長時間開著的 session 也會知道有新版）
+const VERSION_FIRST_MS = 8_000
+const VERSION_RECHECK_MS = 6 * 60 * 60 * 1000
+// 跑 claude CLI 的時間上限：查版本要快；更新要 clone，給久一點
+const CLI_LIST_MS = 60_000
+const CLI_UPDATE_MS = 180_000
+
+let updCache: Promise<UpdStrings> | undefined
+function getU($: EngineInterface, pref: unknown): Promise<UpdStrings> {
+  return (updCache ??= resolveLang($, pref).then(l => UPD[l]))
+}
+
+// 版本比大小：0.2.10 > 0.2.9（不能用字串比）
+function cmpVer(a: string, b: string): number {
+  const pa = a.split(/[.+-]/).map(n => parseInt(n, 10) || 0)
+  const pb = b.split(/[.+-]/).map(n => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
+// 跑 claude CLI 拿 JSON；跑不起來（例如桌面版找不到 claude）或不是 JSON 就回 null
+async function claudeJson($: EngineInterface, args: string[]): Promise<unknown> {
+  try {
+    const r = await $.process.run(['claude', ...args], { timeoutMs: CLI_LIST_MS })
+    return r.exitCode === 0 ? (JSON.parse(r.stdout) as unknown) : null
+  } catch {
+    return null
+  }
+}
+
+// 正在跑的版本：讀這個模組所在資料夾的 plugin.json（更新會裝進新的版本資料夾，所以這就是載入中的那份）
+async function runningVersion($: EngineInterface): Promise<string | null> {
+  try {
+    const j = JSON.parse(String(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`))) as { version?: unknown }
+    return typeof j.version === 'string' ? j.version : null
+  } catch {
+    return null
+  }
+}
+
+// GitHub 上的版本：用 API 讀預設分支的 plugin.json（raw.githubusercontent.com 有幾分鐘的快取，剛推的會讀到舊的）
+async function latestVersion($: EngineInterface, repo: string): Promise<string | null> {
+  try {
+    const r = await $.http.fetch(`https://api.github.com/repos/${repo}/contents/.claude-plugin/plugin.json`, {
+      headers: { Accept: 'application/vnd.github.raw', 'User-Agent': 'task-progress-plugin' },
+      timeoutMs: 15_000,
+    })
+    if (!r.ok) return null
+    const v = (JSON.parse(r.text) as { version?: unknown }).version
+    return typeof v === 'string' ? v : null
+  } catch {
+    return null
+  }
+}
+
+async function checkVersions($: EngineInterface): Promise<VersionInfo> {
+  const running = await runningVersion($)
+  const name = $.plugin.name
+  type Row = { id?: unknown; version?: unknown; enabled?: unknown; name?: unknown; source?: unknown; repo?: unknown }
+  const list = await claudeJson($, ['plugin', 'list', '--json'])
+  const mine = (Array.isArray(list) ? (list as Row[]) : []).filter(p => typeof p.id === 'string' && p.id.startsWith(`${name}@`))
+  // 同名外掛可能從兩個 marketplace 裝過（例如資料夾版和 GitHub 版）：以啟用中的為準
+  const entry = mine.find(p => p.enabled === true) ?? mine[0]
+  const id = typeof entry?.id === 'string' ? entry.id : null
+  const installed = typeof entry?.version === 'string' ? entry.version : null
+  let repo: string | null = null
+  if (id !== null) {
+    const mkts = await claudeJson($, ['plugin', 'marketplace', 'list', '--json'])
+    const m = (Array.isArray(mkts) ? (mkts as Row[]) : []).find(x => x.name === id.slice(name.length + 1))
+    if (m?.source === 'github' && typeof m.repo === 'string') repo = m.repo
+  }
+  const latest = repo !== null ? await latestVersion($, repo) : null
+  return { running, installed, latest, id, repo }
+}
+
+// 該打什麼：GitHub 比這台新 → /task-progress update；這台裝的比正在跑的新 → /reload-plugins；都對得上 → null
+function versionAdvice(v: VersionInfo, u: UpdStrings): string | null {
+  const have = v.installed ?? v.running
+  if (v.latest !== null && have !== null && cmpVer(v.latest, have) > 0) return u.behind(v.latest, have)
+  if (v.installed !== null && v.running !== null && cmpVer(v.installed, v.running) > 0) return u.reload(v.installed, v.running)
+  return null
+}
+
+// 查一次，把結果釘在提示列下方（對得上就拿掉）。失敗一律安靜：查版本不能弄壞面板
+async function refreshVersionStatus($: EngineInterface, pref: unknown): Promise<VersionInfo | null> {
+  try {
+    const v = await checkVersions($)
+    $.ui.status(versionAdvice(v, await getU($, pref)) ?? undefined)
+    return v
+  } catch {
+    return null
+  }
+}
+
+async function versionReport($: EngineInterface, pref: unknown): Promise<string> {
+  const u = await getU($, pref)
+  const v = (await refreshVersionStatus($, pref)) ?? { running: null, installed: null, latest: null, id: null, repo: null }
+  const q = (x: string | null) => x ?? u.unknown
+  return `${u.report(q(v.running), q(v.installed), q(v.latest))}\n${versionAdvice(v, u) ?? u.upToDate}`
+}
+
+// /task-progress update：先更新 marketplace（不然 plugin update 看的是舊的清單，會說已是最新），
+// 再更新外掛，最後再查一次確認真的裝上了
+async function runUpdate($: EngineInterface, pref: unknown): Promise<string> {
+  const u = await getU($, pref)
+  const before = await checkVersions($)
+  if (before.id === null) return u.notInstalled
+  const mkt = before.id.slice(before.id.indexOf('@') + 1)
+  for (const argv of [
+    ['plugin', 'marketplace', 'update', mkt],
+    ['plugin', 'update', before.id],
+  ]) {
+    const step = `claude ${argv.join(' ')}`
+    try {
+      const r = await $.process.run(['claude', ...argv], { timeoutMs: CLI_UPDATE_MS })
+      if (r.exitCode !== 0) return u.failed(step, (r.stderr || r.stdout).trim().split('\n').slice(-3).join(' ') || `exit ${r.exitCode}`)
+    } catch (err) {
+      return u.failed(step, err instanceof Error ? err.message : String(err))
+    }
+  }
+  const after = (await refreshVersionStatus($, pref)) ?? before
+  if (after.latest !== null && after.installed !== null && cmpVer(after.latest, after.installed) > 0) return u.stillBehind(after.installed, after.latest)
+  const now = after.installed ?? u.unknown
+  if (before.installed !== after.installed) return u.updated(now)
+  const reload = versionAdvice(after, u)
+  return reload !== null ? `${u.already(now)}\n${reload}` : u.already(now)
+}
+
 export const register: Register = (on, options) => {
   stringsCache = undefined
+  updCache = undefined
   endingClaims.clear()
   const style = readStyle(options)
   // 請 Claude 用 set_tasks 回報進度（桌面版另有內建的 update_plan，不指示的話它會優先用內建的）。
@@ -645,6 +892,11 @@ export const register: Register = (on, options) => {
       name: 'task-progress',
       description: (await getS($, options?.language)).commandDesc,
     })
+    // 版本檢查：開場等一下再查，之後每 6 小時查一次；結果釘在提示列下方（見 refreshVersionStatus）
+    if (style.updateCheck) {
+      $.clock.after(VERSION_FIRST_MS, () => void refreshVersionStatus($, options?.language))
+      $.clock.every(VERSION_RECHECK_MS, () => void refreshVersionStatus($, options?.language))
+    }
     return next(e)
   })
 
@@ -672,6 +924,9 @@ export const register: Register = (on, options) => {
       })
       return { text: [`${s.panelTitle(doneN, real.length)}  ${pct}%${asking ? `  ${s.waitingUser}` : ''}`, ...lines].join('\n') }
     }
+    // 三個版本（正在跑、這台裝的、GitHub 上的）並說該打什麼；update 替你更新到 GitHub 上的版本
+    if (arg === 'version') return { text: await versionReport($, options?.language) }
+    if (arg === 'update') return { text: await runUpdate($, options?.language) }
     if (arg === 'saver status') {
       return { text: s.saverStatus((await $.store.get('tokenSaver')) === true) }
     }
@@ -1213,7 +1468,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
   mono: { done: '#e2e8f0', active: '#ffffff', pending: '#718096', track: '#2d2d2d' },
 }
 
-type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean }
+type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean }
 // language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
@@ -1231,6 +1486,7 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
     spinner: pick(o?.spinnerProgress, ['on', 'off'], 'on') === 'on',
     enforce: pick(o?.requireReport, ['on', 'off'], 'on') === 'on',
     turnBadge: pick(o?.turnBadge, ['on', 'off'], 'on') === 'on',
+    updateCheck: pick(o?.updateCheck, ['on', 'off'], 'on') === 'on',
   }
 }
 
