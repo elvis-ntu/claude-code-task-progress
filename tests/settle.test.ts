@@ -157,3 +157,69 @@ test('a background agent launched during the step still holds the step open', { 
   const text = await list($)
   expect(text).toContain('0/1')
 })
+
+// 2026-12-17 Elvis：回答以問句結尾時看起來在等他，但面板一直在算時間、看不出來 → 顯示「等待你回應」
+test('a reply that ends on a question shows waiting for your reply', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  on('prompt.submit', (_: unknown, e: { text: string }) => ({ text: e.text }))
+  await startStep($)
+  await $.turn.complete({ turnId: 't1', answer: 'Fixed it.\n\nWant me to push this commit to GitHub?', durationMs: 10, isAborted: false, reason: 'answer' })
+  expect(await list($)).toContain('Waiting for your reply')
+  // 使用者回答了：等待狀態消失
+  await $.prompt.submit({ text: 'yes' })
+  await $.turn.start({ turnId: 't2' })
+  await $.tool.call({ tool: 'mcp__task-progress__set_tasks', tasks: [{ title: 'push', status: 'in_progress', total: 1, done: 0 }] } as never)
+  expect(await list($)).not.toContain('Waiting for your reply')
+})
+
+test('a reply that ends on a statement does not show waiting', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  await startStep($)
+  await $.turn.complete({ turnId: 't1', answer: '要推嗎？我先說明一下。\n\n這個任務已收工。', durationMs: 10, isAborted: false, reason: 'answer' })
+  expect(await list($)).not.toContain('等待你回應')
+})
+
+test('a full-width question mark with trailing bold also counts', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  await startStep($)
+  await $.turn.complete({ turnId: 't1', answer: '修好了。\n\n**要我把外掛推上 GitHub 嗎？**', durationMs: 10, isAborted: false, reason: 'answer' })
+  expect(await list($)).toContain('等待你回應')
+})
+
+// 選擇題開著的時候：進行中那步不計時，改顯示等待；回答後恢復
+test('an open AskUserQuestion stops the step timer and shows waiting', { options: { language: 'en' } }, async ($: any, on: any) => {
+  mock.clock(on)
+  mock.store(on)
+  on('tool.register', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'task-progress' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  let during = ''
+  on('tool.call', async (_: unknown, e: { tool: string }) => {
+    if (e.tool === 'AskUserQuestion') during = await list($)
+    return { result: 'ok' }
+  })
+  await startStep($)
+  await $.tool.call({ tool: 'AskUserQuestion', questions: [] } as never)
+  expect(during).toContain('Waiting for your reply')
+  expect(await list($)).not.toContain('Waiting for your reply')
+})
+
+// 面板真的畫出「等待你回應」徽章（終端機與桌面版都畫得出來，不報錯）
+test('the panel draws the waiting badge on terminal and desktop', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  await startStep($)
+  await $.turn.complete({ turnId: 't1', answer: '要我推上 GitHub 嗎？', durationMs: 10, isAborted: false, reason: 'answer' })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'task-progress',
+      component: 'AbovePrompt',
+      surface,
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 } },
+    })
+    const badge = await ui.find({ type: 'Text', text: /等待你回應/ })
+    expect(badge?.text).toContain('等待你回應')
+    await ui.unmount()
+  }
+})

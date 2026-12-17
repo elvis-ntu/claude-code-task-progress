@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface, Register, SvgProps, ToolSpec } from 'claude-code'
 
-import type { BackgroundJob, LastUpdate, ProgressTask, RunningTool } from '../types'
+import type { AskState, BackgroundJob, LastUpdate, ProgressTask, RunningTool } from '../types'
 
 const tasksAtom = atom({ plugin: 'task-progress', key: 'tasks' } as const, [] as ProgressTask[])
 // 本輪（一次提問到回答結束）開始的時間；沒有在處理時為 null
@@ -18,6 +18,10 @@ const bgAtom = atom({ plugin: 'task-progress', key: 'background' } as const, [] 
 // 模型漏報進度時，面板照樣看得出時間花在哪裡
 const runningAtom = atom({ plugin: 'task-progress', key: 'running' } as const, [] as RunningTool[])
 const RUNNING_SHOW_MS = 10_000
+// Claude 在等使用者：回答以問句結尾（question）、正在問選擇題或等計畫核准（tool）、跳出權限確認（permission）。
+// 這時面板不再計時、不轉圈，改顯示「等待你回應」（2026-12-17 Elvis：看起來在等我回答，但面板一直在算時間，看不出來）
+const askAtom = atom({ plugin: 'task-progress', key: 'ask' } as const, null as AskState | null)
+const ASK_TOOLS = ['AskUserQuestion', 'ExitPlanMode']
 // 上一次 set_tasks 的時間與之後跑了幾個工具：拿來提醒模型「這段時間全算在剛完成的那一項」
 const lastUpdateAtom = atom({ plugin: 'task-progress', key: 'lastUpdate' } as const, { at: null, tools: 0 } as LastUpdate)
 // 上次回報到現在超過這麼久、又跑過工具，就在 set_tasks 的結果裡提醒
@@ -60,6 +64,8 @@ type Strings = {
   lumped: string
   /** 工作列：某個工具已經跑了一陣子 */
   running: (tool: string, t: string) => string
+  /** Claude 在等使用者回答（問句結尾、選擇題、權限確認）：取代計時 */
+  waitingUser: string
   /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
   sinceUpdate: (n: number) => string
   eta: (t: string) => string
@@ -97,6 +103,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: 'not settled',
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
+    waitingUser: '⏸ Waiting for your reply',
     sinceUpdate: n => `${n} tool${n === 1 ? '' : 's'} since update`,
     eta: t => `~${t} left`,
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
@@ -129,6 +136,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: '未結算',
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
+    waitingUser: '⏸ 等待你回應',
     sinceUpdate: n => `${n} 個工具未回報`,
     eta: t => `預估剩餘 ~${t}`,
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -161,6 +169,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: '未结算',
     lumped: '与上一项一起完成',
     running: (tool, t) => `正在运行 ${tool} ${t}`,
+    waitingUser: '⏸ 等待你回复',
     sinceUpdate: n => `${n} 个工具未汇报`,
     eta: t => `预计剩余 ~${t}`,
     spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
@@ -193,6 +202,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: '未確定',
     lumped: '上と一緒に完了',
     running: (tool, t) => `${tool} を実行中 ${t}`,
+    waitingUser: '⏸ あなたの返答待ち',
     sinceUpdate: n => `未報告のツール ${n} 回`,
     eta: t => `残り約 ${t}`,
     spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -225,6 +235,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: '미확정',
     lumped: '위 항목과 함께 완료',
     running: (tool, t) => `${tool} 실행 중 ${t}`,
+    waitingUser: '⏸ 답변을 기다리는 중',
     sinceUpdate: n => `업데이트 후 도구 ${n}회`,
     eta: t => `약 ${t} 남음`,
     spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
@@ -258,6 +269,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: 'sin cerrar',
     lumped: 'hecha junto con la anterior',
     running: (tool, t) => `ejecutando ${tool} ${t}`,
+    waitingUser: '⏸ Esperando tu respuesta',
     sinceUpdate: n => `${n} herramienta${n === 1 ? '' : 's'} sin actualizar`,
     eta: t => `quedan ~${t}`,
     spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
@@ -291,6 +303,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: 'nicht abgeschlossen',
     lumped: 'zusammen mit der vorigen erledigt',
     running: (tool, t) => `${tool} läuft seit ${t}`,
+    waitingUser: '⏸ Wartet auf deine Antwort',
     sinceUpdate: n => `${n} Tool${n === 1 ? '' : 's'} seit Update`,
     eta: t => `noch ~${t}`,
     spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
@@ -324,6 +337,7 @@ const STR: Record<Lang, Strings> = {
     unsettled: 'non clôturée',
     lumped: 'terminée avec la précédente',
     running: (tool, t) => `${tool} en cours depuis ${t}`,
+    waitingUser: '⏸ En attente de ta réponse',
     sinceUpdate: n => `${n} outil${n === 1 ? '' : 's'} depuis la mise à jour`,
     eta: t => `encore ~${t}`,
     spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
@@ -427,6 +441,8 @@ export const register: Register = (on, options) => {
       return next(e)
     }
     if (kind === 'scheduled-trigger' || kind === 'peer' || kind === 'peer-send-message') return next(e)
+    // 使用者開口了（不論是新提問還是回答進行中插進來的）：不再是「等待你回應」
+    await update($, askAtom, () => null)
     // 回答進行中插進來的訊息（使用者排隊、中途送出）是同一件工作的補充，不是新工作：
     // 不清任務（不然面板會整個消失，直到下一次 set_tasks），也不再附提醒（模型已經在回報了）
     if ((await read($, turnAtom)) !== null) return next(e)
@@ -446,12 +462,19 @@ export const register: Register = (on, options) => {
       await update($, turnAtom, () => at)
       await update($, toolCountAtom, () => 0)
       await update($, runningAtom, () => [])
+      // Claude 又開始做事（例如背景工作回報後接著做）：先不算在等使用者，回答結束時再看一次
+      await update($, askAtom, () => null)
     }
     return next(e)
   })
   on('turn.complete', async ($, e, next) => {
     if ((e as { agentId?: string }).agentId === undefined) {
       await update($, turnAtom, () => null)
+      // 回答以問句結尾＝在等使用者決定：面板改顯示「等待你回應」，不再像在跑
+      const fin = e as { answer?: string; reason?: string; isAborted?: boolean }
+      const asked = fin.isAborted !== true && (fin.reason === undefined || fin.reason === 'answer') && endsWithQuestion(fin.answer ?? '')
+      const askAt = await $.clock.now()
+      await update($, askAtom, () => (asked ? { kind: 'question' as const, at: askAt } : null))
       // Claude 已把所有任務標成完成＝它宣告整件工作做完了：不再等背景工作。
       // 背景代理的完成通知若在回答進行中送達，不會經過 prompt.submit，等待清單會漏清、跑馬燈就一直動
       const all = await read($, tasksAtom)
@@ -484,6 +507,16 @@ export const register: Register = (on, options) => {
       // 結算後全部完成：留下的舊背景工作不再等，跑馬燈停
       const after = await read($, tasksAtom)
       if (after.length > 0 && after.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
+    }
+    return next(e)
+  })
+
+  // 跳出權限確認（或 MCP 要使用者填資料）：在等使用者按，不是在做事。那個工具結束時清掉（見 tool.call）
+  on('classic.Notification', async ($, e, next) => {
+    const type = (e as { notification_type?: string }).notification_type
+    if (type === 'permission_prompt' || type === 'elicitation_dialog') {
+      const at = await $.clock.now()
+      await update($, askAtom, a => a ?? { kind: 'permission' as const, at })
     }
     return next(e)
   })
@@ -532,12 +565,13 @@ export const register: Register = (on, options) => {
       const ic = ICONS[style.icons === 'none' ? 'symbols' : style.icons] ?? ICONS.symbols!
       const pct = Math.round(tasks.reduce((sum, t) => sum + eff(t), 0) / tasks.length)
       const doneN = tasks.filter(t => t.status === 'completed').length
+      const asking = (await read($, askAtom)) !== null
       const lines = tasks.map(t => {
-        const time = rowTime(t, now, s)
+        const time = rowTime(t, now, s, 0, asking)
         const p = t.status === 'in_progress' && t.pct === undefined ? '—' : `${eff(t)}%`
         return `${ic[t.status]} ${t.title}  ${p}${time ? `  ${time}` : ''}`
       })
-      return { text: [`${s.panelTitle(doneN, tasks.length)}  ${pct}%`, ...lines].join('\n') }
+      return { text: [`${s.panelTitle(doneN, tasks.length)}  ${pct}%${asking ? `  ${s.waitingUser}` : ''}`, ...lines].join('\n') }
     }
     if (arg === 'saver status') {
       return { text: s.saverStatus((await $.store.get('tokenSaver')) === true) }
@@ -593,11 +627,15 @@ export const register: Register = (on, options) => {
       const id = ++runSeq
       const since = await $.clock.now()
       await update($, runningAtom, prev => [...prev, { id, tool: String(e.tool), since }])
+      // 選擇題、計畫核准：工具開著的這段時間是在等使用者，不是在做事
+      if (ASK_TOOLS.includes(String(e.tool))) await update($, askAtom, () => ({ kind: 'tool' as const, at: since }))
       let ran: Awaited<ReturnType<typeof next>>
       try {
         ran = await next(ev)
       } finally {
         await update($, runningAtom, prev => prev.filter(r => r.id !== id))
+        // 工具結束＝使用者已經回答（或權限已經按了）
+        await update($, askAtom, a => (a !== null && a.kind !== 'question' ? null : a))
       }
       // 太久沒回報：面板會停在同一格，看起來像當掉。在這個工具結果後面提醒模型一次（每段空檔只提醒一次）
       if (ran.deny !== undefined || ran.isError === true) return ran
@@ -766,6 +804,8 @@ export const register: Register = (on, options) => {
     // 任務全部完成時不顯示等待（保險：就算等待清單沒清掉，跑馬燈也不會在做完後繼續動）
     const waiting = startedAt === null && bg.length > 0 && !allCompleted
     const since = startedAt ?? (waiting ? Math.min(...bg.map(j => j.since)) : null)
+    // 在等使用者（問句結尾、選擇題、權限確認）：停表、不轉圈，改顯示「等待你回應」
+    const ask = await read($, askAtom)
     if (e.props.hasSurvey || (tasks.length === 0 && since === null)) return next(e)
 
     const now = await $.clock.now()
@@ -856,7 +896,11 @@ export const register: Register = (on, options) => {
     })()
     // 綠底黑字的徽章：一眼看出整件工作已完成（不靠進度條消失來表示）
     const doneBadge = <Text backgroundColor={th.done} color="#1e40af" bold>{` ✔ ${s.allDone} ${doneN}/${tasks.length} `}</Text>
-    const tail = finished ? (
+    // 琥珀底深色字：一眼看出現在輪到使用者，不是 Claude 還在跑
+    const askBadge = <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
+    const tail = ask !== null ? (
+      askBadge
+    ) : finished ? (
       <Text color={th.done} bold wrap="truncate-end">{s.doneSummary(tasks.length, fmt(spanMs))}</Text>
     ) : unfinished ? (
       <Text color={th.active} bold wrap="truncate-end">{s.notFinished(leftN)}</Text>
@@ -925,7 +969,13 @@ export const register: Register = (on, options) => {
     }
     const iconW = style.icons === 'none' ? 0 : 3
     const workingRow =
-      !showWorking ? null : (
+      !showWorking ? null : ask !== null && !waiting ? (
+        // 回答進行中卻在等使用者（選擇題、權限確認）：不跑馬燈、不計時
+        <Box key="working" gap={1}>
+          {iconW > 0 ? <Box width={iconW} flexShrink={0} /> : null}
+          {askBadge}
+        </Box>
+      ) : (
         <Box key="working" gap={1}>
           {iconW > 0 ? (
             <Box width={iconW} flexShrink={0}>
@@ -971,7 +1021,7 @@ export const register: Register = (on, options) => {
               {iconW > 0 ? (
                 <Box width={iconW} flexShrink={0}>
                   {/* 回答進行中，進行中那項的圖示會轉：就算百分比還沒動，也看得出正在做 */}
-                  <Text color={c}>{t.status === 'in_progress' && startedAt !== null && style.icons !== 'none' ? spin : ic[t.status]}</Text>
+                  <Text color={c}>{t.status === 'in_progress' && startedAt !== null && ask === null && style.icons !== 'none' ? spin : ic[t.status]}</Text>
                 </Box>
               ) : null}
               <Box width={nameW} flexShrink={0}>
@@ -981,7 +1031,7 @@ export const register: Register = (on, options) => {
               <Box width={5} flexShrink={0}>
                 <Text bold>{t.status === 'in_progress' && t.pct === undefined ? '—' : `${pct}%`}</Text>
               </Box>
-              <Text dimColor wrap="truncate-end">{rowTime(t, now, s, t.status === 'in_progress' ? sinceTools : 0)}</Text>
+              <Text dimColor wrap="truncate-end">{rowTime(t, now, s, t.status === 'in_progress' ? sinceTools : 0, ask !== null)}</Text>
             </Box>
           )
         })}
@@ -992,6 +1042,13 @@ export const register: Register = (on, options) => {
 }
 
 type Status = ProgressTask['status']
+
+// 回答的最後一段是問句（? 或 ？ 結尾，忽略結尾的粗體、引號、括號與空白）＝在等使用者回答
+function endsWithQuestion(answer: string): boolean {
+  const lines = answer.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0)
+  const last = (lines[lines.length - 1] ?? '').replace(/[\s*_`"'」』）)\]]+$/u, '')
+  return /[?？]$/u.test(last)
+}
 
 // 還在有效期內的背景工作（頂層函式宣告：驗證器只允許把 $ 傳給這種函式）
 async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
@@ -1047,9 +1104,11 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
   }
 }
 
-function rowTime(t: ProgressTask, now: number, s: Strings, sinceTools = 0): string {
+function rowTime(t: ProgressTask, now: number, s: Strings, sinceTools = 0, asking = false): string {
   // 回答被中斷時還在進行中：不再計時，也不假裝完成
   if (t.interrupted) return s.interrupted
+  // 在等使用者回答：這段時間不算這一步在做事，停表
+  if (asking && t.status === 'in_progress') return s.waitingUser
   if (t.status === 'in_progress' && t.startedAt) {
     const n = t.total !== undefined && t.done !== undefined ? `${t.done}/${t.total} · ` : ''
     // 上次回報後跑過的工具數：百分比只在模型回報時才動，這個數字讓面板一路看得出在做事

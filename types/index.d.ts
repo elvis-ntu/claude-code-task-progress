@@ -7,6 +7,9 @@ export type RunningTool = { id: number; tool: string; since: number }
 /** When set_tasks was last called, how many tools ran since, and whether the model was already nudged in this gap */
 export type LastUpdate = { at: number | null; tools: number; nudged?: boolean }
 
+/** Claude is waiting on the person: the reply ended on a question, a question/plan tool is open, or a permission prompt is up */
+export type AskState = { kind: 'question' | 'tool' | 'permission'; at: number }
+
 export type ProgressTask = {
   id?: string
   /** Real progress 0-99; only present for an in-progress task that reported counts */
@@ -36,6 +39,7 @@ declare module 'claude-code' {
       background: BackgroundJob[]
       running: RunningTool[]
       lastUpdate: LastUpdate
+      ask: AskState | null
     }
   }
 }
