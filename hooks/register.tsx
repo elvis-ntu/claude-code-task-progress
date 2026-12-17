@@ -456,8 +456,14 @@ export const register: Register = (on, options) => {
       // 背景代理的完成通知若在回答進行中送達，不會經過 prompt.submit，等待清單會漏清、跑馬燈就一直動
       const all = await read($, tasksAtom)
       if (all.length > 0 && all.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
-      // 還在等背景工作：任務其實沒做完，先不結算
-      if ((await liveBg($)).length > 0) return next(e)
+      // 還在等背景工作：任務其實沒做完，先不結算。
+      // 只算「進行中那步開始之後才發出去」的背景工作：比這步還早的（前幾步留下的），完成通知可能早就漏掉
+      // （回答進行中送達的通知不經過 prompt.submit），拿它們擋結算會變成死結——這步永遠停在進行中、
+      // 「全部完成就清等待」也永遠等不到，面板一直計時到 BG_MAX_MS（2026-12-17：kb gate 0.5 秒做完，面板算了 9 分多）
+      const cur = all.filter(t => t.status === 'in_progress' && typeof t.startedAt === 'number')
+      const stepStart = cur.length > 0 ? Math.min(...cur.map(t => t.startedAt as number)) : null
+      const blocking = (await liveBg($)).filter(j => stepStart === null || j.since >= stepStart)
+      if (blocking.length > 0) return next(e)
       // 回答結束時結算，模型就不用為了收尾單獨多花一個回合（提醒裡也這樣告訴它）：
       // 正常答完（reason 'answer'）：進行中的視為做完（補上完成時間）；
       // 被中斷、出錯、拒答：進行中的標「中斷」，不假裝完成；從沒開始的一律標「未結算」
@@ -475,6 +481,9 @@ export const register: Register = (on, options) => {
               : t,
         ),
       )
+      // 結算後全部完成：留下的舊背景工作不再等，跑馬燈停
+      const after = await read($, tasksAtom)
+      if (after.length > 0 && after.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
     }
     return next(e)
   })

@@ -110,6 +110,7 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - text only Claude reads is always English, about half the tokens of Chinese; the panel follows your language, and Claude writes task titles in the language it replies in (since 0.2.19).
 > - the panel also speaks Simplified Chinese, Japanese, Korean, Spanish, German and French; `auto` picks it from Claude Code's language setting (such as "日本語" or "Deutsch") or the system locale; the `track-progress` skill no longer shows in your `/` menu, and Claude still uses it on its own (since 0.2.20).
 > - sending a queued message while Claude is still replying no longer wipes the panel: it is part of the same job, so the tasks stay (since 0.2.21).
+> - a background agent left over from an earlier step (its finish notice arrived mid-reply and was missed) no longer keeps the next step "in progress" with its timer running after the reply ends: only background work started during the step holds it open (since 0.2.22).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 

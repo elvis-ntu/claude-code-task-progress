@@ -101,3 +101,59 @@ test('a message queued mid-reply keeps the panel; the next prompt after the repl
   expect(await list($)).not.toContain('step one')
   expect(ctx.join('')).toContain('set_tasks')
 })
+
+// 共用：Agent 回「背景啟動」（async_launched），其他工具回 ok；回傳時鐘好讓測試往前撥
+function engineBg(on: any) {
+  const clock = mock.clock(on)
+  mock.store(on)
+  on('tool.register', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'task-progress' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('tool.call', (_: unknown, e: { tool: string; description?: string }) =>
+    e.tool === 'Agent' ? { result: { status: 'async_launched', agentId: e.description ?? 'a1' } } : { result: 'ok' },
+  )
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  return clock
+}
+
+async function launchAgent($: any, id: string) {
+  await $.tool.call({ tool: 'Agent', description: id, prompt: 'x', run_in_background: true } as never)
+}
+
+// 死結回歸（2026-12-17）：前一步留下的背景代理，完成通知漏掉了（回答進行中送達、不經過 prompt.submit）。
+// 之後新的一步正常答完，仍要自動完成，不能被舊的等待清單卡住、一直計時
+test('a stale background agent from an earlier step does not block settling a later step', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engineBg(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await launchAgent($, 'old-agent')
+  await $.turn.complete({ turnId: 't1', answer: 'launched', durationMs: 10, isAborted: false, reason: 'answer' })
+  await clock.advance(60_000)
+  await $.turn.start({ turnId: 't2' })
+  await $.tool.call({
+    tool: 'mcp__task-progress__set_tasks',
+    tasks: [{ title: 'gate and commit', status: 'in_progress', total: 1, done: 0 }],
+  } as never)
+  await clock.advance(1_000)
+  await $.turn.complete({ turnId: 't2', answer: 'done', durationMs: 10, isAborted: false, reason: 'answer' })
+  const text = await list($)
+  expect(text).toContain('1/1')
+  expect(text).not.toContain('interrupted')
+})
+
+// 反例：這一步自己發出去的背景代理，還是要等它回來才結算
+test('a background agent launched during the step still holds the step open', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engineBg(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.tool.call({
+    tool: 'mcp__task-progress__set_tasks',
+    tasks: [{ title: 'research', status: 'in_progress', total: 1, done: 0 }],
+  } as never)
+  await clock.advance(1_000)
+  await launchAgent($, 'my-agent')
+  await $.turn.complete({ turnId: 't1', answer: 'waiting', durationMs: 10, isAborted: false, reason: 'answer' })
+  const text = await list($)
+  expect(text).toContain('0/1')
+})
