@@ -238,3 +238,76 @@ test('the set_tasks description asks Claude to end on a question when it needs t
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   expect(desc).toContain('end the reply with that as a question')
 })
+
+// 2026-12-17 Elvis：查到已是最新版、後兩步用不到，模型忘了拿掉 → 面板寫「還有 2 項沒做完」。
+// 正常答完（不是問句）時，從沒開始的步驟標「略過」，不算沒做完，也不算進完成數
+async function threeSteps($: any) {
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.tool.call({
+    tool: 'mcp__task-progress__set_tasks',
+    tasks: [
+      { title: 'check version', status: 'in_progress', total: 1, done: 0 },
+      { title: 'pull update', status: 'pending' },
+      { title: 'verify update', status: 'pending' },
+    ],
+  } as never)
+}
+
+test('steps never started when a reply ends normally are skipped, and the job reads as done', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  await threeSteps($)
+  await $.turn.complete({ turnId: 't1', answer: 'Already on the latest version.', durationMs: 10, isAborted: false, reason: 'answer' })
+  const text = await list($)
+  expect(text).toContain('1/1')
+  expect(text).toContain('100%')
+  expect(text).toContain('skipped (not needed)')
+  expect(text).not.toContain('not settled')
+})
+
+test('a reply that ends on a question keeps the unstarted steps for after the answer', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  await threeSteps($)
+  await $.turn.complete({ turnId: 't1', answer: 'A new version is out. Want me to update?', durationMs: 10, isAborted: false, reason: 'answer' })
+  const text = await list($)
+  expect(text).toContain('1/3')
+  expect(text).not.toContain('skipped')
+})
+
+test('an interrupted reply leaves unstarted steps not settled, not skipped', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  await threeSteps($)
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 10, isAborted: true, reason: 'aborted' })
+  const text = await list($)
+  expect(text).toContain('not settled')
+  expect(text).not.toContain('skipped')
+})
+
+test('a skipped step picked up again in a later reply counts again', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  await threeSteps($)
+  await $.turn.complete({ turnId: 't1', answer: 'Done for now.', durationMs: 10, isAborted: false, reason: 'answer' })
+  await $.turn.start({ turnId: 't2' })
+  await $.tool.call({ tool: 'mcp__task-progress__set_tasks', tasks: [{ title: 'pull update', status: 'in_progress', total: 1, done: 0 }] } as never)
+  const text = await list($)
+  expect(text).toContain('1/2')
+  expect(text).toContain('● pull update  0%')
+  expect(text).not.toContain('pull update  —  skipped')
+})
+
+test('the panel draws a skipped step on terminal and desktop', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  await threeSteps($)
+  await $.turn.complete({ turnId: 't1', answer: '已是最新版。', durationMs: 10, isAborted: false, reason: 'answer' })
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'task-progress',
+      component: 'AbovePrompt',
+      surface,
+      props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, scroll: { offset: 0, bodyRows: 10 } },
+    })
+    expect((await ui.find({ type: 'Text', text: /略過（用不到）/ }))?.text).toContain('略過')
+    expect((await ui.find({ type: 'Text', text: /全部完成 1\/1/ }))?.text).toContain('全部完成')
+    await ui.unmount()
+  }
+})

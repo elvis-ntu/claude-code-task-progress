@@ -60,6 +60,8 @@ type Strings = {
   took: (t: string) => string
   /** 回答結束時仍沒開始的任務 */
   unsettled: string
+  /** 回答正常結束（不是問句）時還沒開始的任務：計畫中途改了、用不到，不算沒做完 */
+  skipped: string
   /** 跟別的任務在同一次回報裡一起完成，沒有自己的計時 */
   lumped: string
   /** 工作列：某個工具已經跑了一陣子 */
@@ -101,6 +103,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} tool${n === 1 ? '' : 's'}`,
     took: t => `took ${t}`,
     unsettled: 'not settled',
+    skipped: 'skipped (not needed)',
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
     waitingUser: '⏸ Waiting for your reply',
@@ -134,6 +137,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} 個工具`,
     took: t => `用 ${t}`,
     unsettled: '未結算',
+    skipped: '略過（用不到）',
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回應',
@@ -167,6 +171,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} 个工具`,
     took: t => `用时 ${t}`,
     unsettled: '未结算',
+    skipped: '跳过（用不到）',
     lumped: '与上一项一起完成',
     running: (tool, t) => `正在运行 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回复',
@@ -200,6 +205,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `ツール ${n} 回`,
     took: t => `所要 ${t}`,
     unsettled: '未確定',
+    skipped: 'スキップ（不要）',
     lumped: '上と一緒に完了',
     running: (tool, t) => `${tool} を実行中 ${t}`,
     waitingUser: '⏸ あなたの返答待ち',
@@ -233,6 +239,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `도구 ${n}회`,
     took: t => `${t} 소요`,
     unsettled: '미확정',
+    skipped: '건너뜀(불필요)',
     lumped: '위 항목과 함께 완료',
     running: (tool, t) => `${tool} 실행 중 ${t}`,
     waitingUser: '⏸ 답변을 기다리는 중',
@@ -267,6 +274,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} herramienta${n === 1 ? '' : 's'}`,
     took: t => `tardó ${t}`,
     unsettled: 'sin cerrar',
+    skipped: 'omitida (no hizo falta)',
     lumped: 'hecha junto con la anterior',
     running: (tool, t) => `ejecutando ${tool} ${t}`,
     waitingUser: '⏸ Esperando tu respuesta',
@@ -301,6 +309,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} Tool${n === 1 ? '' : 's'}`,
     took: t => `Dauer ${t}`,
     unsettled: 'nicht abgeschlossen',
+    skipped: 'übersprungen (nicht nötig)',
     lumped: 'zusammen mit der vorigen erledigt',
     running: (tool, t) => `${tool} läuft seit ${t}`,
     waitingUser: '⏸ Wartet auf deine Antwort',
@@ -335,6 +344,7 @@ const STR: Record<Lang, Strings> = {
     toolsUsed: n => `${n} outil${n === 1 ? '' : 's'}`,
     took: t => `durée ${t}`,
     unsettled: 'non clôturée',
+    skipped: 'ignorée (inutile)',
     lumped: 'terminée avec la précédente',
     running: (tool, t) => `${tool} en cours depuis ${t}`,
     waitingUser: '⏸ En attente de ta réponse',
@@ -489,7 +499,10 @@ export const register: Register = (on, options) => {
       if (blocking.length > 0) return next(e)
       // 回答結束時結算，模型就不用為了收尾單獨多花一個回合（提醒裡也這樣告訴它）：
       // 正常答完（reason 'answer'）：進行中的視為做完（補上完成時間）；
-      // 被中斷、出錯、拒答：進行中的標「中斷」，不假裝完成；從沒開始的一律標「未結算」
+      // 被中斷、出錯、拒答：進行中的標「中斷」，不假裝完成；從沒開始的標「未結算」。
+      // 正常答完、不是問句（不是在等使用者決定才繼續）：從沒開始的標「略過」——計畫中途改了、用不到，
+      // 模型卻忘了把它拿掉；不標的話面板會一直寫「還有 n 項沒做完」（2026-12-17：已是最新版、不用更新，
+      // 「拉最新版」「確認版本」兩步留在面板上）。問句結尾的留著，使用者回答後還要接著做
       const end = e as { reason?: string; isAborted?: boolean }
       const answered = end.isAborted !== true && (end.reason === undefined || end.reason === 'answer')
       const at = await $.clock.now()
@@ -499,9 +512,11 @@ export const register: Register = (on, options) => {
             ? { ...t, interrupted: true }
             : t.status === 'in_progress'
             ? { ...t, status: 'completed' as const, doneAt: at, pct: undefined, done: undefined, total: undefined }
-            : t.status === 'pending'
-              ? { ...t, unsettled: true }
-              : t,
+            : t.status === 'pending' && answered && !asked
+              ? { ...t, status: 'completed' as const, skipped: true, startedAt: null, doneAt: null, unsettled: undefined }
+              : t.status === 'pending'
+                ? { ...t, unsettled: true }
+                : t,
         ),
       )
       // 結算後全部完成：留下的舊背景工作不再等，跑馬燈停
@@ -526,11 +541,12 @@ export const register: Register = (on, options) => {
     if (!style.spinner) return next(e)
     const tasks = await read($, tasksAtom)
     if (tasks.length === 0) return next(e)
-    const doneN = tasks.filter(t => t.status === 'completed').length
+    const real = countable(tasks)
+    const doneN = real.filter(t => t.status === 'completed').length
     const cur = tasks.find(t => t.status === 'in_progress')
     const s = await getS($, options?.language)
     const progress = cur?.total !== undefined && cur.done !== undefined ? { done: cur.done, total: cur.total } : undefined
-    return next({ ...e, props: { ...e.props, suffix: s.spinner(doneN, tasks.length, progress) } })
+    return next({ ...e, props: { ...e.props, suffix: s.spinner(doneN, real.length, progress) } })
   })
 
   // /task-progress demo：填入範例任務；/task-progress clear：清空
@@ -563,15 +579,16 @@ export const register: Register = (on, options) => {
       if (tasks.length === 0) return { text: s.noTasks }
       const now = await $.clock.now()
       const ic = ICONS[style.icons === 'none' ? 'symbols' : style.icons] ?? ICONS.symbols!
-      const pct = Math.round(tasks.reduce((sum, t) => sum + eff(t), 0) / tasks.length)
-      const doneN = tasks.filter(t => t.status === 'completed').length
+      const real = countable(tasks)
+      const pct = real.length === 0 ? 100 : Math.round(real.reduce((sum, t) => sum + eff(t), 0) / real.length)
+      const doneN = real.filter(t => t.status === 'completed').length
       const asking = (await read($, askAtom)) !== null
       const lines = tasks.map(t => {
         const time = rowTime(t, now, s, 0, asking)
-        const p = t.status === 'in_progress' && t.pct === undefined ? '—' : `${eff(t)}%`
-        return `${ic[t.status]} ${t.title}  ${p}${time ? `  ${time}` : ''}`
+        const p = t.skipped || (t.status === 'in_progress' && t.pct === undefined) ? '—' : `${eff(t)}%`
+        return `${t.skipped ? SKIP_ICON : ic[t.status]} ${t.title}  ${p}${time ? `  ${time}` : ''}`
       })
-      return { text: [`${s.panelTitle(doneN, tasks.length)}  ${pct}%${asking ? `  ${s.waitingUser}` : ''}`, ...lines].join('\n') }
+      return { text: [`${s.panelTitle(doneN, real.length)}  ${pct}%${asking ? `  ${s.waitingUser}` : ''}`, ...lines].join('\n') }
     }
     if (arg === 'saver status') {
       return { text: s.saverStatus((await $.store.get('tokenSaver')) === true) }
@@ -819,8 +836,10 @@ export const register: Register = (on, options) => {
     const th = THEMES[style.theme] ?? THEMES.default!
     const ic = ICONS[style.icons] ?? ICONS.symbols!
     const nameW = Math.max(10, Math.min(30, e.props.bodyColumns - BAR_W - 28))
-    const total = tasks.length === 0 ? 0 : tasks.reduce((s, t) => s + eff(t), 0) / tasks.length
-    const doneN = tasks.filter(t => t.status === 'completed').length
+    // 略過的步驟（用不到）不算進百分比和完成數
+    const real = countable(tasks)
+    const total = tasks.length === 0 ? 0 : real.length === 0 ? 100 : real.reduce((s, t) => s + eff(t), 0) / real.length
+    const doneN = real.filter(t => t.status === 'completed').length
     const color = (st: Status) => (st === 'completed' ? th.done : st === 'in_progress' ? th.active : th.pending)
 
     // 進度條：每欄固定寬度，桌面版（比例字型）也會對齊
@@ -859,7 +878,7 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const header = `${s.panelTitle(doneN, tasks.length)}  ${Math.round(total)}%`
+    const header = `${s.panelTitle(doneN, real.length)}  ${Math.round(total)}%`
     const elapsed = since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000))
     // 不確定總量的進度，不給百分比：只畫一段來回移動的亮塊，旁邊是真實經過的秒數
     const sweep = () => {
@@ -886,7 +905,7 @@ export const register: Register = (on, options) => {
     // 收尾狀態：回答結束、沒在等背景工作時，標題列改成明顯的「做完了」或「沒做完」
     const settled = startedAt === null && !waiting
     const finished = settled && allCompleted
-    const leftN = tasks.length - doneN
+    const leftN = real.length - doneN
     const unfinished = settled && tasks.length > 0 && !allCompleted
     // 整件工作花的時間：最早開始到最晚完成
     const spanMs = (() => {
@@ -895,13 +914,13 @@ export const register: Register = (on, options) => {
       return st.length && dn.length ? Math.max(...dn) - Math.min(...st) : 0
     })()
     // 綠底黑字的徽章：一眼看出整件工作已完成（不靠進度條消失來表示）
-    const doneBadge = <Text backgroundColor={th.done} color="#1e40af" bold>{` ✔ ${s.allDone} ${doneN}/${tasks.length} `}</Text>
+    const doneBadge = <Text backgroundColor={th.done} color="#1e40af" bold>{` ✔ ${s.allDone} ${doneN}/${real.length} `}</Text>
     // 琥珀底深色字：一眼看出現在輪到使用者，不是 Claude 還在跑
     const askBadge = <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
     const tail = ask !== null ? (
       askBadge
     ) : finished ? (
-      <Text color={th.done} bold wrap="truncate-end">{s.doneSummary(tasks.length, fmt(spanMs))}</Text>
+      <Text color={th.done} bold wrap="truncate-end">{s.doneSummary(real.length, fmt(spanMs))}</Text>
     ) : unfinished ? (
       <Text color={th.active} bold wrap="truncate-end">{s.notFinished(leftN)}</Text>
     ) : (
@@ -1001,7 +1020,7 @@ export const register: Register = (on, options) => {
             {finished ? (
               <Text wrap="truncate-end">{doneBadge}</Text>
             ) : (
-              <Text bold wrap="truncate-end">{s.panelTitle(doneN, tasks.length)}</Text>
+              <Text bold wrap="truncate-end">{s.panelTitle(doneN, real.length)}</Text>
             )}
           </Box>
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
@@ -1015,21 +1034,23 @@ export const register: Register = (on, options) => {
         {hidden > 0 ? <Text dimColor>{s.hiddenEarlier(hidden)}</Text> : null}
         {shown.map((t, i) => {
           const pct = eff(t)
-          const c = color(t.status)
+          // 略過的步驟：灰色、空的進度條、「—」，看得出沒做但不算沒做完
+          const st: Status = t.skipped ? 'pending' : t.status
+          const c = color(st)
           return (
             <Box key={`${i}-${t.title}`} gap={1}>
               {iconW > 0 ? (
                 <Box width={iconW} flexShrink={0}>
                   {/* 回答進行中，進行中那項的圖示會轉：就算百分比還沒動，也看得出正在做 */}
-                  <Text color={c}>{t.status === 'in_progress' && startedAt !== null && ask === null && style.icons !== 'none' ? spin : ic[t.status]}</Text>
+                  <Text color={c}>{t.status === 'in_progress' && startedAt !== null && ask === null && style.icons !== 'none' ? spin : t.skipped && style.icons !== 'none' ? SKIP_ICON : ic[t.status]}</Text>
                 </Box>
               ) : null}
               <Box width={nameW} flexShrink={0}>
                 <Text dimColor={t.status === 'completed'} wrap="truncate-end">{t.title}</Text>
               </Box>
-              {bar(pct, c, t.status)}
+              {bar(pct, c, st)}
               <Box width={5} flexShrink={0}>
-                <Text bold>{t.status === 'in_progress' && t.pct === undefined ? '—' : `${pct}%`}</Text>
+                <Text bold>{t.skipped || (t.status === 'in_progress' && t.pct === undefined) ? '—' : `${pct}%`}</Text>
               </Box>
               <Text dimColor wrap="truncate-end">{rowTime(t, now, s, t.status === 'in_progress' ? sinceTools : 0, ask !== null)}</Text>
             </Box>
@@ -1059,7 +1080,11 @@ async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
 const BAR_W = 14
 const MAX_ROWS = 6
 // 只用真實數字：完成 100、待辦 0、進行中用 done/total 算出的 pct；沒有數量的進行中任務算 0，不假裝進度
-const eff = (t: ProgressTask): number => (t.status === 'completed' ? 100 : (t.pct ?? 0))
+const eff = (t: ProgressTask): number => (t.skipped ? 0 : t.status === 'completed' ? 100 : (t.pct ?? 0))
+// 算百分比、完成數時不算略過的步驟（計畫中途改了、用不到的）
+const countable = (tasks: ProgressTask[]): ProgressTask[] => tasks.filter(t => t.skipped !== true)
+// 略過的步驟的圖示（所有圖示組共用；none 不畫）
+const SKIP_ICON = '↷'
 
 const ICONS: Record<string, Record<Status, string>> = {
   symbols: { completed: '✓', in_progress: '●', pending: '⏸' },
@@ -1107,6 +1132,8 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
 function rowTime(t: ProgressTask, now: number, s: Strings, sinceTools = 0, asking = false): string {
   // 回答被中斷時還在進行中：不再計時，也不假裝完成
   if (t.interrupted) return s.interrupted
+  // 用不到、回答結束時略過的步驟
+  if (t.skipped) return s.skipped
   // 在等使用者回答：這段時間不算這一步在做事，停表
   if (asking && t.status === 'in_progress') return s.waitingUser
   if (t.status === 'in_progress' && t.startedAt) {
