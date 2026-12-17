@@ -179,6 +179,19 @@ test('a reply that ends on a question shows waiting for your reply', { options: 
   expect(await list($)).not.toContain('Waiting for your reply')
 })
 
+// 問句結尾：進行中那步多半正卡在等使用者（「要我提交嗎？」），不補完成、不寫全部完成
+// （0.2.27 把它打勾，面板寫「全部完成 3/3」旁邊卻掛著「等待你回應」，提交根本還沒做）
+test('a question-ending reply leaves the in-progress step in progress, not done', { options: { language: 'en' } }, async ($: any, on: any) => {
+  engine(on)
+  await startStep($)
+  await $.turn.complete({ turnId: 't1', answer: 'Tests pass.\n\nShall I commit and push?', durationMs: 10, isAborted: false, reason: 'answer' })
+  const text = await list($)
+  expect(text).toContain('Waiting for your reply')
+  expect(text).toContain('● step one')
+  expect(text).not.toContain('✓ step one')
+  expect(text).not.toContain('All done')
+})
+
 test('a reply that ends on a statement does not show waiting', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
   engine(on)
   await startStep($)
@@ -277,7 +290,9 @@ test('a reply that ends on a question keeps the unstarted steps for after the an
   await threeSteps($)
   await $.turn.complete({ turnId: 't1', answer: 'A new version is out. Want me to update?', durationMs: 10, isAborted: false, reason: 'answer' })
   const text = await list($)
-  expect(text).toContain('1/3')
+  // 進行中那步也留著：它正在等使用者回答（0.2.28 起不再補完成）
+  expect(text).toContain('0/3')
+  expect(text).toContain('● check version')
   expect(text).not.toContain('skipped')
 })
 

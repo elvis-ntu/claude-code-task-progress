@@ -552,11 +552,16 @@ export const register: Register = (on, options) => {
       // 「拉最新版」「確認版本」兩步留在面板上）。問句結尾的留著，使用者回答後還要接著做
       const end = e as { reason?: string; isAborted?: boolean }
       const answered = end.isAborted !== true && (end.reason === undefined || end.reason === 'answer')
+      // 問句結尾：進行中那步也留著（不補完成）。它多半正卡在等使用者回答（「要我提交並推上去嗎？」），
+      // 標成完成會讓面板寫「全部完成 3/3」，旁邊卻掛著「等待你回應」，那步其實還沒做
+      // （2026-12-17 Elvis 截圖：「跑測試、升版、提交」打勾了，提交根本還沒做）。等待時面板本來就不計時、不轉圈
       const at = await $.clock.now()
       await update($, tasksAtom, prev =>
         prev.map(t =>
           t.status === 'in_progress' && !answered
             ? { ...t, interrupted: true }
+            : t.status === 'in_progress' && asked
+            ? t
             : t.status === 'in_progress'
             ? { ...t, status: 'completed' as const, doneAt: at, pct: undefined, done: undefined, total: undefined }
             : t.status === 'pending' && answered && !asked
@@ -615,8 +620,10 @@ export const register: Register = (on, options) => {
       ) : (
         <Text backgroundColor="#ef4444" color="#ffffff" bold>{` ${s.turnStopped} `}</Text>
       )
+    // 內建那行上面自帶一行空白（top margin）：靠上對齊時徽章會落在那行空白上、自己佔一行，
+    // 原本的字被擠到下一行還縮排（2026-12-17 Elvis 截圖）。靠下對齊，徽章就跟「Worked for 22s」同一行
     return (
-      <Box flexDirection="row">
+      <Box flexDirection="row" alignItems="flex-end">
         {badge}
         <Text> </Text>
         {line}

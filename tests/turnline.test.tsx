@@ -41,6 +41,8 @@ test('a plain reply gets a green Done badge before the turn line', { options: { 
   expect(text).toContain('✔ Done')
   expect(text).toContain('Baked for 4s')
   expect(text).toContain('#48bb78')
+  // 內建那行上面有一行空白：徽章要靠下對齊，跟那行字同一行，不要落在空白那行（0.2.27 的錯）
+  expect(text).toContain('"alignItems":"flex-end"')
 })
 
 // 問句結尾：琥珀色「等待你回應」；中斷：紅色「中斷」
