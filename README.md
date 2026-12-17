@@ -112,6 +112,7 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - sending a queued message while Claude is still replying no longer wipes the panel: it is part of the same job, so the tasks stay (since 0.2.21).
 > - a background agent left over from an earlier step (its finish notice arrived mid-reply and was missed) no longer keeps the next step "in progress" with its timer running after the reply ends: only background work started during the step holds it open (since 0.2.22).
 > - when Claude is waiting on you — the reply ends on a question, a multiple-choice question or plan approval is open, or a permission prompt is up — the panel stops the timer and spinner and shows an amber "⏸ Waiting for your reply" badge, so a finished-looking turn and a turn that needs your answer no longer look the same (since 0.2.23).
+> - the set_tasks description tells Claude to end the reply on a question when it needs your answer or something from you, so the "waiting for your reply" badge also shows for requests like "send me the screenshot" (one English sentence in the cached tool description, about 35 tokens) (since 0.2.24).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 

@@ -1260,7 +1260,9 @@ function toolSpec(isDeferred: boolean): ToolSpec {
         + 'total counts units you will finish and report one by one within this task; work done in one tool call (writing one file, running one script) is total 1, not the number of items it handles. '
         + 'List all steps in the first call. When a step finishes, mark it completed and the next in_progress as the first call of the next tool batch (same turn: a call alone costs a whole turn). '
         + 'Do not list writing the reply as a step and do not send a final update: when the reply ends, the in-progress task is completed automatically. '
-        + 'Write titles in the language you reply in: the user reads them.',
+        + 'Write titles in the language you reply in: the user reads them. '
+        // 面板只認得以問號結尾的回覆（見 endsWithQuestion）：要使用者回答或給東西時，請模型把最後一段寫成問句
+        + 'If you need the user to answer, decide or send something, end the reply with that as a question (? or ？): the panel then shows "waiting for your reply".',
       isDeferred,
       inputSchema: {
         type: 'object',

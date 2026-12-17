@@ -223,3 +223,18 @@ test('the panel draws the waiting badge on terminal and desktop', { options: { l
     await ui.unmount()
   }
 })
+
+// 面板只認問句：工具說明要叫模型在需要使用者時用問句結尾
+test('the set_tasks description asks Claude to end on a question when it needs the user', { options: { language: 'en' } }, async ($: any, on: any) => {
+  let desc = ''
+  mock.clock(on)
+  mock.store(on)
+  on('tool.register', (_: unknown, e: { description?: string }) => {
+    desc = e.description ?? desc
+    return { value: undefined }
+  })
+  on('command.register', () => ({ value: { command: 'task-progress' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(desc).toContain('end the reply with that as a question')
+})
