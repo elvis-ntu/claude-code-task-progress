@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.30",
+  "version": "0.2.31",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "types": "./types/index.d.ts",
   "network": { "hosts": ["api.github.com"] },
@@ -132,6 +132,16 @@
       "type": "string",
       "title": "Check for updates",
       "description": "on=compare the version running in this session, the one installed on this computer and the latest on GitHub when a session starts (and every 6 hours), and pin a line under the prompt saying what to run when they differ (/task-progress update or /reload-plugins); off=never check",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "cleanOld": {
+      "type": "string",
+      "title": "Remove old versions",
+      "description": "on=after an update (automatic, /task-progress update or /reload-plugins) delete this plugin's older version folders from Claude Code's plugin cache, including copies left under a marketplace it was installed from before; the installed version and the one this session runs are kept; off=leave them (Claude Code marks them orphaned and keeps them for a while). /task-progress clean does it by hand either way",
       "default": "on",
       "options": [
         "on",

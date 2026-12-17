@@ -57,7 +57,10 @@ After installing, run `/reload-plugins` or start a new session.
 | Command | What it does |
 |---|---|
 | `/task-progress version` | Shows the three versions and what to run, if anything |
-| `/task-progress update` | Updates the marketplace, then the plugin, and checks the new version really is installed; then run `/reload-plugins` |
+| `/task-progress update` | Updates the marketplace, then the plugin, checks the new version really is installed, then removes old versions from this computer; then run `/reload-plugins` |
+| `/task-progress clean` | Removes old versions from this computer now (whether `cleanOld` is on or off) |
+
+**Old versions don't pile up.** Claude Code installs each update into a new folder (`~/.claude/plugins/cache/<marketplace>/task-progress/<version>/`) and only marks the old one orphaned, leaving it there; after a switch of marketplace, the copy under the old one stays too. When a session starts, after `/reload-plugins` (and every 6 hours), and after `/task-progress update`, the plugin deletes those old version folders and shows a toast when it removed any. The installed copy and the one this session runs are always kept (before `/reload-plugins`, the old one goes after the reload). Turn off with the "Remove old versions" option (`cleanOld`).
 
 Third-party marketplaces don't auto-update by default, so you won't get new versions or any update notice unless you turn it on. To get updates automatically: run `/plugin`, open the **Marketplaces** tab, select `claude-code-task-progress`, and turn on auto-update. Claude Code then checks for new versions in the background after a session starts, and shows `Plugin updated: … · Run /reload-plugins to apply` when one is installed.
 
@@ -76,7 +79,7 @@ Then run `/reload-plugins` or start a new session.
 > scripts/release.sh -m "what changed"          # 0.2.28 → 0.2.29; also: minor, major, or an exact version
 > ```
 >
-> It releases only from `main` and only when this copy is not behind GitHub; runs the tests and `claude plugin validate` and stops on any failure; bumps the version; commits and pushes; waits until GitHub serves the new version; then updates this computer and checks it took. All that is left is `/reload-plugins` in each open session; other computers show the pinned line above and catch up with `/task-progress update`.
+> It releases only from `main` and only when this copy is not behind GitHub; runs the tests and `claude plugin validate` and stops on any failure; bumps the version; commits and pushes; waits until GitHub serves the new version; then updates this computer and checks it took. All that is left is `/reload-plugins` in each open session (after the reload the old version folders are removed by themselves); other computers show the pinned line above and catch up with `/task-progress update`.
 
 ## Usage
 
@@ -135,6 +138,7 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - the reply-end badge now sits on the same row as `Worked for 22s` instead of a row of its own above it, pushing the line down and to the right; and a reply that ends on a question no longer ticks off the step in progress: it is usually the step waiting on your answer ("Shall I commit and push?"), so the panel no longer reads "All done 3/3" beside "⏸ Waiting for your reply" (since 0.2.28).
 > - the plugin now checks its own version: when a session starts (and every 6 hours) it compares the version running in this session, the one installed on this computer and the latest on GitHub, and when they differ pins one line under the prompt saying what to run (`/task-progress update` or `/reload-plugins`); `/task-progress version` shows all three, `/task-progress update` updates the marketplace and the plugin and checks it took; turn off with the new "Check for updates" option. For maintainers, `scripts/release.sh` releases in one command (since 0.2.29).
 > - a reply that ends normally no longer ticks off a step that isn't done. If a tool call in the step in progress was refused (a permission rule, auto mode's classifier such as "Blocked by auto mode", a hook), or the reply's last paragraph says work is left ("still to push", "not yet deployed", 剩下, 還沒…), the step stays open, marked "blocked — not done" or "not done — the reply says work is left"; the header reads "⚠ 1 not finished" instead of "All done", unstarted steps are not marked skipped, and the reply-end badge is an orange "⚠ Not finished" instead of the green "✔ Done". A call refused and then let through on retry, a refusal in a subagent, or a block in an earlier reply does not count; if Claude finished the step another way it marks it completed itself. The reminder and the tool description tell Claude so, and to end on a question when a step is not done (since 0.2.30).
+> - old versions are removed after an update: when a session starts, after `/reload-plugins` and after `/task-progress update`, this plugin's old version folders in `~/.claude/plugins/cache` are deleted (including a copy left under a marketplace it was installed from before), keeping only the installed one and the one running; `/task-progress clean` does it by hand; turn off with the new "Remove old versions" option (since 0.2.31).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -173,7 +177,8 @@ Add `pluginConfigs` to `~/.claude/settings.json`. The key format is `task-progre
         "showWorking": "on",
         "spinnerProgress": "on",
         "turnBadge": "on",
-        "updateCheck": "on"
+        "updateCheck": "on",
+        "cleanOld": "on"
       }
     }
   }
@@ -269,6 +274,13 @@ The `candy` style has its own icons: pending ⏸, in progress ⚡, done 💎, un
 |---|---|
 | `on` (default) | When a session starts and every 6 hours, compare the running, installed and GitHub versions; when they differ, pin a line under the prompt saying what to run (see [Update](#update)) |
 | `off` | Never check (no request to GitHub, no `claude` command run) |
+
+### Remove old versions `cleanOld`
+
+| Value | Look |
+|---|---|
+| `on` (default) | When a session starts, after `/reload-plugins` (and every 6 hours) and after `/task-progress update`, delete this plugin's old version folders from the plugin cache; the installed copy and the one this session runs are kept (see [Update](#update)) |
+| `off` | Leave them (Claude Code marks them orphaned and keeps them for a while); `/task-progress clean` still works |
 
 ### Unfilled part style `trackStyle`
 
@@ -370,7 +382,7 @@ This plugin uses only the **task list** to draw the progress panel. Below is wha
 
 **What it does not do:**
 - It does not upload or send any of your data to anyone. Its one network request is the update check: it reads this plugin's own `.claude-plugin/plugin.json` from GitHub (`api.github.com`), which sends nothing of yours beyond what any web request carries (your IP address). Turn it off with `updateCheck: off`.
-- It does not write your files. It reads one file, its own `plugin.json`, for the version it is running. It runs one command, `claude`, only to list installed plugins and marketplaces for the update check, and to update this plugin when you type `/task-progress update`.
+- It does not write your files. It reads one file, its own `plugin.json`, for the version it is running. The only thing it deletes is this plugin's own old version folders in Claude Code's plugin cache (`~/.claude/plugins/cache`), never a copy any plugin has installed or is running; turn that off with `cleanOld: off`. It runs one command, `claude`, only to list installed plugins and marketplaces (for the update check and to find old versions to remove), and to update this plugin when you type `/task-progress update`.
 - It does not call a model itself.
 
 **You can verify it yourself:**

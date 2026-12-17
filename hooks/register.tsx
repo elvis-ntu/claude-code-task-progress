@@ -148,7 +148,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
     updated: n => `Updated ${n} task${n === 1 ? '' : 's'}`,
     finished: items => `; done: ${items.map(i => `${i.title} (took ${i.took})`).join(', ')}`,
-    commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode, saver status shows whether it is on, version shows the running, installed and GitHub versions, update installs the GitHub version',
+    commandDesc: 'Task progress panel: list prints every task, demo shows a sample, clear empties it, saver toggles token-saver mode, saver status shows whether it is on, version shows the running, installed and GitHub versions, update installs the GitHub version, clean removes old versions from this computer',
     cleared: 'Task progress cleared.',
     demoLoaded: 'Sample tasks loaded; look above the prompt.',
     saverOn:
@@ -187,7 +187,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `已更新 ${n} 個任務`,
     finished: items => `；完成：${items.map(i => `${i.title}（用 ${i.took}）`).join('、')}`,
-    commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式，saver status 查看目前開或關，version 看正在跑、這台裝的、GitHub 上的版本，update 更新到 GitHub 上的版本',
+    commandDesc: '任務進度面板：list 列出全部任務，demo 顯示範例，clear 清空，saver 切換省 token 模式，saver status 查看目前開或關，version 看正在跑、這台裝的、GitHub 上的版本，update 更新到 GitHub 上的版本，clean 刪掉這台電腦上的舊版',
     cleared: '已清空任務進度。',
     demoLoaded: '已載入範例任務，請看輸入框上方。',
     saverOn:
@@ -226,7 +226,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `已更新 ${n} 个任务`,
     finished: items => `；完成：${items.map(i => `${i.title}（用时 ${i.took}）`).join('、')}`,
-    commandDesc: '任务进度面板：list 列出全部任务，demo 显示示例，clear 清空，saver 切换省 token 模式，saver status 查看当前是否开启，version 查看正在跑、这台装的、GitHub 上的版本，update 更新到 GitHub 上的版本',
+    commandDesc: '任务进度面板：list 列出全部任务，demo 显示示例，clear 清空，saver 切换省 token 模式，saver status 查看当前是否开启，version 查看正在跑、这台装的、GitHub 上的版本，update 更新到 GitHub 上的版本，clean 删掉这台电脑上的旧版',
     cleared: '已清空任务进度。',
     demoLoaded: '已加载示例任务，请看输入框上方。',
     saverOn:
@@ -265,7 +265,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} 件のタスクを更新`,
     finished: items => `；完了：${items.map(i => `${i.title}（${i.took}）`).join('、')}`,
-    commandDesc: 'タスク進捗パネル：list で全タスクを表示、demo でサンプル表示、clear で消去、saver で token 節約モードを切り替え、saver status で現在の状態を表示、version で実行中・インストール済み・GitHub のバージョンを表示、update で GitHub の版に更新',
+    commandDesc: 'タスク進捗パネル：list で全タスクを表示、demo でサンプル表示、clear で消去、saver で token 節約モードを切り替え、saver status で現在の状態を表示、version で実行中・インストール済み・GitHub のバージョンを表示、update で GitHub の版に更新、clean で古いバージョンを削除',
     cleared: 'タスク進捗を消去しました。',
     demoLoaded: 'サンプルタスクを読み込みました。入力欄の上をご覧ください。',
     saverOn:
@@ -304,7 +304,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
     updated: n => `작업 ${n}개 업데이트됨`,
     finished: items => `; 완료: ${items.map(i => `${i.title} (${i.took} 소요)`).join(', ')}`,
-    commandDesc: '작업 진행 패널: list는 모든 작업 표시, demo는 예시 표시, clear는 비우기, saver는 토큰 절약 모드 전환, saver status는 현재 상태 표시, version은 실행 중·설치됨·GitHub 버전 표시, update는 GitHub 버전으로 업데이트',
+    commandDesc: '작업 진행 패널: list는 모든 작업 표시, demo는 예시 표시, clear는 비우기, saver는 토큰 절약 모드 전환, saver status는 현재 상태 표시, version은 실행 중·설치됨·GitHub 버전 표시, update는 GitHub 버전으로 업데이트, clean은 이전 버전 삭제',
     cleared: '작업 진행을 비웠습니다.',
     demoLoaded: '예시 작업을 불러왔습니다. 입력창 위를 보세요.',
     saverOn:
@@ -344,7 +344,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} tarea${n === 1 ? ' actualizada' : 's actualizadas'}`,
     finished: items => `; hechas: ${items.map(i => `${i.title} (tardó ${i.took})`).join(', ')}`,
-    commandDesc: 'Panel de progreso: list muestra todas las tareas, demo muestra un ejemplo, clear lo vacía, saver activa o desactiva el modo de ahorro de tokens, saver status indica si está activo, version muestra las versiones en uso, instalada y de GitHub, update instala la de GitHub',
+    commandDesc: 'Panel de progreso: list muestra todas las tareas, demo muestra un ejemplo, clear lo vacía, saver activa o desactiva el modo de ahorro de tokens, saver status indica si está activo, version muestra las versiones en uso, instalada y de GitHub, update instala la de GitHub, clean elimina las versiones antiguas de este equipo',
     cleared: 'Progreso de tareas borrado.',
     demoLoaded: 'Tareas de ejemplo cargadas; mira encima del cuadro de texto.',
     saverOn:
@@ -384,7 +384,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} Aufgabe${n === 1 ? '' : 'n'} aktualisiert`,
     finished: items => `; erledigt: ${items.map(i => `${i.title} (Dauer ${i.took})`).join(', ')}`,
-    commandDesc: 'Fortschrittsanzeige: list zeigt alle Aufgaben, demo zeigt ein Beispiel, clear leert sie, saver schaltet den Token-Sparmodus um, saver status zeigt, ob er an ist, version zeigt laufende, installierte und GitHub-Version, update installiert die GitHub-Version',
+    commandDesc: 'Fortschrittsanzeige: list zeigt alle Aufgaben, demo zeigt ein Beispiel, clear leert sie, saver schaltet den Token-Sparmodus um, saver status zeigt, ob er an ist, version zeigt laufende, installierte und GitHub-Version, update installiert die GitHub-Version, clean entfernt alte Versionen von diesem Rechner',
     cleared: 'Aufgabenfortschritt geleert.',
     demoLoaded: 'Beispielaufgaben geladen; schau über das Eingabefeld.',
     saverOn:
@@ -424,7 +424,7 @@ const STR: Record<Lang, Strings> = {
     spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
     updated: n => `${n} tâche${n === 1 ? ' mise' : 's mises'} à jour`,
     finished: items => `; terminées : ${items.map(i => `${i.title} (durée ${i.took})`).join(', ')}`,
-    commandDesc: 'Panneau de progression : list affiche toutes les tâches, demo montre un exemple, clear le vide, saver active ou désactive le mode économie de tokens, saver status indique s’il est actif, version affiche les versions en cours, installée et sur GitHub, update installe celle de GitHub',
+    commandDesc: 'Panneau de progression : list affiche toutes les tâches, demo montre un exemple, clear le vide, saver active ou désactive le mode économie de tokens, saver status indique s’il est actif, version affiche les versions en cours, installée et sur GitHub, update installe celle de GitHub, clean supprime les anciennes versions de cet ordinateur',
     cleared: 'Progression des tâches effacée.',
     demoLoaded: 'Tâches d’exemple chargées ; regardez au-dessus de la zone de saisie.',
     saverOn:
@@ -525,6 +525,9 @@ type UpdStrings = {
   already: (v: string) => string
   failed: (step: string, why: string) => string
   stillBehind: (installed: string, latest: string) => string
+  /** 刪掉的舊版本 */
+  cleaned: (versions: string[]) => string
+  nothingToClean: string
 }
 const UPD: Record<Lang, UpdStrings> = {
   en: {
@@ -538,6 +541,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `This computer already has the latest (${v}).`,
     failed: (s, w) => `Update failed at "${s}": ${w}`,
     stillBehind: (i, l) => `After updating, this computer still has ${i} while GitHub has ${l}. Run: claude plugin marketplace update, then claude plugin update.`,
+    cleaned: v => `Removed old versions from this computer: ${v.join(', ')}`,
+    nothingToClean: 'No old versions to remove: only the installed one (and the one this session runs) are left.',
   },
   'zh-TW': {
     behind: (l, h) => `task-progress：GitHub 上是 ${l}，這台電腦是 ${h}。請打 /task-progress update`,
@@ -550,6 +555,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `這台電腦已經是最新的（${v}）。`,
     failed: (s, w) => `更新失敗，卡在「${s}」：${w}`,
     stillBehind: (i, l) => `更新後這台電腦還是 ${i}，GitHub 上是 ${l}。請手動執行 claude plugin marketplace update，再 claude plugin update。`,
+    cleaned: v => `已刪除這台電腦上的舊版：${v.join('、')}`,
+    nothingToClean: '沒有舊版可刪：只剩裝好的這份（和這個 session 正在跑的那份）。',
   },
   'zh-CN': {
     behind: (l, h) => `task-progress：GitHub 上是 ${l}，这台电脑是 ${h}。请输入 /task-progress update`,
@@ -562,6 +569,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `这台电脑已经是最新的（${v}）。`,
     failed: (s, w) => `更新失败，卡在「${s}」：${w}`,
     stillBehind: (i, l) => `更新后这台电脑还是 ${i}，GitHub 上是 ${l}。请手动执行 claude plugin marketplace update，再 claude plugin update。`,
+    cleaned: v => `已删除这台电脑上的旧版：${v.join('、')}`,
+    nothingToClean: '没有旧版可删：只剩装好的这份（和这个 session 正在跑的那份）。',
   },
   ja: {
     behind: (l, h) => `task-progress：GitHub は ${l}、このコンピューターは ${h} です。/task-progress update を実行してください`,
@@ -574,6 +583,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `このコンピューターは最新です（${v}）。`,
     failed: (s, w) => `「${s}」で更新に失敗しました：${w}`,
     stillBehind: (i, l) => `更新後もこのコンピューターは ${i}、GitHub は ${l} です。claude plugin marketplace update の後に claude plugin update を実行してください。`,
+    cleaned: v => `このコンピューターから古いバージョンを削除しました：${v.join('、')}`,
+    nothingToClean: '削除する古いバージョンはありません：インストール済みの版（とこのセッションで実行中の版）だけです。',
   },
   ko: {
     behind: (l, h) => `task-progress: GitHub는 ${l}, 이 컴퓨터는 ${h}입니다. /task-progress update를 실행하세요`,
@@ -586,6 +597,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `이 컴퓨터는 이미 최신입니다(${v}).`,
     failed: (s, w) => `"${s}" 단계에서 업데이트 실패: ${w}`,
     stillBehind: (i, l) => `업데이트 후에도 이 컴퓨터는 ${i}, GitHub는 ${l}입니다. claude plugin marketplace update 후 claude plugin update를 실행하세요.`,
+    cleaned: v => `이 컴퓨터에서 이전 버전을 삭제했습니다: ${v.join(', ')}`,
+    nothingToClean: '삭제할 이전 버전이 없습니다: 설치된 버전(과 이 세션에서 실행 중인 버전)만 남아 있습니다.',
   },
   es: {
     behind: (l, h) => `task-progress: GitHub tiene ${l} y este equipo ${h}. Ejecute /task-progress update`,
@@ -598,6 +611,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `Este equipo ya tiene la última (${v}).`,
     failed: (s, w) => `La actualización falló en «${s}»: ${w}`,
     stillBehind: (i, l) => `Tras actualizar, este equipo sigue con ${i} y GitHub tiene ${l}. Ejecute claude plugin marketplace update y luego claude plugin update.`,
+    cleaned: v => `Versiones antiguas eliminadas de este equipo: ${v.join(', ')}`,
+    nothingToClean: 'No hay versiones antiguas que eliminar: solo queda la instalada (y la que usa esta sesión).',
   },
   de: {
     behind: (l, h) => `task-progress: GitHub hat ${l}, dieser Rechner ${h}. Führen Sie /task-progress update aus`,
@@ -610,6 +625,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `Dieser Rechner hat bereits die neueste (${v}).`,
     failed: (s, w) => `Aktualisierung bei „${s}“ fehlgeschlagen: ${w}`,
     stillBehind: (i, l) => `Nach der Aktualisierung hat dieser Rechner noch ${i}, GitHub ${l}. Führen Sie claude plugin marketplace update und dann claude plugin update aus.`,
+    cleaned: v => `Alte Versionen von diesem Rechner entfernt: ${v.join(', ')}`,
+    nothingToClean: 'Keine alten Versionen zu entfernen: nur die installierte (und die dieser Sitzung) sind übrig.',
   },
   fr: {
     behind: (l, h) => `task-progress : GitHub a la ${l}, cet ordinateur la ${h}. Lancez /task-progress update`,
@@ -622,6 +639,8 @@ const UPD: Record<Lang, UpdStrings> = {
     already: v => `Cet ordinateur a déjà la dernière (${v}).`,
     failed: (s, w) => `La mise à jour a échoué à « ${s} » : ${w}`,
     stillBehind: (i, l) => `Après la mise à jour, cet ordinateur a encore la ${i} et GitHub la ${l}. Lancez claude plugin marketplace update puis claude plugin update.`,
+    cleaned: v => `Anciennes versions supprimées de cet ordinateur : ${v.join(', ')}`,
+    nothingToClean: 'Aucune ancienne version à supprimer : il ne reste que celle installée (et celle de cette session).',
   },
 }
 // 開 session 後等一下再查（不拖慢開場），之後每隔這麼久再查一次（長時間開著的 session 也會知道有新版）
@@ -730,7 +749,15 @@ async function versionReport($: EngineInterface, pref: unknown): Promise<string>
 
 // /task-progress update：先更新 marketplace（不然 plugin update 看的是舊的清單，會說已是最新），
 // 再更新外掛，最後再查一次確認真的裝上了
-async function runUpdate($: EngineInterface, pref: unknown): Promise<string> {
+async function runUpdate($: EngineInterface, pref: unknown, clean: boolean): Promise<string> {
+  const text = await runUpdateSteps($, pref)
+  if (!clean) return text
+  // 更新完順手清掉舊版；這個 session 正在跑的那份留著，/reload-plugins 後的 session.start 會再清
+  const removed = await cleanOldVersions($)
+  return removed.length > 0 ? `${text}\n${(await getU($, pref)).cleaned(removed)}` : text
+}
+
+async function runUpdateSteps($: EngineInterface, pref: unknown): Promise<string> {
   const u = await getU($, pref)
   const before = await checkVersions($)
   if (before.id === null) return u.notInstalled
@@ -753,6 +780,100 @@ async function runUpdate($: EngineInterface, pref: unknown): Promise<string> {
   if (before.installed !== after.installed) return u.updated(now)
   const reload = versionAdvice(after, u)
   return reload !== null ? `${u.already(now)}\n${reload}` : u.already(now)
+}
+
+// ---------- 清掉舊版（2026-12-17 Elvis：「每做一次新的更新，就把舊版的快取跟舊版的檔案一起刪除，不然一直殘留在本機」）----------
+// Claude Code 每次更新都裝進新的 cache/<marketplace>/<plugin>/<version>/，舊資料夾只標 .orphaned_at 留著；
+// 換過 marketplace 的話，舊 marketplace 底下那份也留著。這裡刪掉這個外掛在 cache 裡的每個版本資料夾，除了：
+//   - `claude plugin list` 列出的任何 installPath（任何外掛、任何 scope 正在用的）
+//   - 這個 session 正在跑的那份（$.plugin.root）：還沒 /reload-plugins 的話，它的檔案還要用
+// 任何一步讀不到（CLI 跑不起來、路徑不是 cache 的樣子）就什麼都不刪
+type PluginRow = { id?: unknown; installPath?: unknown }
+
+// 比對路徑用：統一斜線、去掉結尾斜線、不分大小寫（寧可多留，不會誤刪）
+function samePathKey(p: string): string {
+  return p.replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase()
+}
+
+// $.fs.remove 只刪一個名字或空資料夾：由下往上逐一刪。連結只刪連結本身，不跟進去
+async function removeTree($: EngineInterface, path: string, sep: string): Promise<void> {
+  for (const ent of await $.fs.list(path)) {
+    const p = `${path}${sep}${ent.name}`
+    if (ent.kind === 'dir' && !ent.isLink) await removeTree($, p, sep)
+    else await $.fs.remove(p)
+  }
+  await $.fs.remove(path)
+}
+
+// 回傳刪掉的版本（別的 marketplace 的會附上名字，例如「0.2.28 (old-mkt)」）
+async function cleanOldVersions($: EngineInterface): Promise<string[]> {
+  const name = $.plugin.name
+  const list = await claudeJson($, ['plugin', 'list', '--json'])
+  if (!Array.isArray(list)) return []
+  const rows = list as PluginRow[]
+  const keep = new Set<string>([samePathKey($.plugin.root)])
+  for (const r of rows) if (typeof r.installPath === 'string') keep.add(samePathKey(r.installPath))
+  const mine = rows.find(r => typeof r.id === 'string' && r.id.startsWith(`${name}@`) && typeof r.installPath === 'string')
+  if (mine === undefined) return []
+  const installPath = mine.installPath as string
+  const sep = installPath.includes('\\') ? '\\' : '/'
+  // installPath 應是 …/cache/<marketplace>/<plugin>/<version>：不是這個樣子就不動
+  const parts = installPath.replace(/[\\/]+$/, '').split(/[\\/]+/)
+  if (parts.length < 5 || parts[parts.length - 2] !== name || parts[parts.length - 4]?.toLowerCase() !== 'cache') return []
+  const cache = parts.slice(0, -3).join(sep)
+  const ownMkt = parts[parts.length - 3]
+  const removed: string[] = []
+  let mkts: { name: string; kind: string; isLink: boolean }[]
+  try {
+    mkts = await $.fs.list(cache)
+  } catch {
+    return []
+  }
+  for (const mkt of mkts) {
+    if (mkt.kind !== 'dir' || mkt.isLink) continue
+    const mktDir = `${cache}${sep}${mkt.name}`
+    const nameDir = `${mktDir}${sep}${name}`
+    let vers: { name: string; kind: string; isLink: boolean }[]
+    try {
+      vers = await $.fs.list(nameDir)
+    } catch {
+      continue
+    }
+    let left = 0
+    for (const ver of vers) {
+      const p = `${nameDir}${sep}${ver.name}`
+      if (ver.kind !== 'dir' || ver.isLink || keep.has(samePathKey(p))) {
+        left++
+        continue
+      }
+      try {
+        await removeTree($, p, sep)
+        removed.push(mkt.name === ownMkt ? ver.name : `${ver.name} (${mkt.name})`)
+      } catch {
+        left++
+      }
+    }
+    // 整個舊 marketplace 底下都清空了，就把空資料夾也收掉
+    if (left === 0) {
+      try {
+        await $.fs.remove(nameDir)
+        if ((await $.fs.list(mktDir)).length === 0) await $.fs.remove(mktDir)
+      } catch {
+        // 留著空資料夾不礙事
+      }
+    }
+  }
+  return removed.sort((a, b) => cmpVer(a, b))
+}
+
+// 開 session／reload 後安靜地清一次；有刪東西才跳一則通知。失敗一律安靜
+async function cleanQuietly($: EngineInterface, pref: unknown): Promise<void> {
+  try {
+    const removed = await cleanOldVersions($)
+    if (removed.length > 0) $.ui.toast((await getU($, pref)).cleaned(removed))
+  } catch {
+    // 清不掉就下次再清
+  }
 }
 
 export const register: Register = (on, options) => {
@@ -962,9 +1083,14 @@ export const register: Register = (on, options) => {
       description: (await getS($, options?.language)).commandDesc,
     })
     // 版本檢查：開場等一下再查，之後每 6 小時查一次；結果釘在提示列下方（見 refreshVersionStatus）
-    if (style.updateCheck) {
-      $.clock.after(VERSION_FIRST_MS, () => void refreshVersionStatus($, options?.language))
-      $.clock.every(VERSION_RECHECK_MS, () => void refreshVersionStatus($, options?.language))
+    // 清舊版：同一個時間點做（自動更新、/reload-plugins 後都會經過這裡），每 6 小時也順手清一次
+    const housekeeping = async () => {
+      if (style.updateCheck) await refreshVersionStatus($, options?.language)
+      if (style.cleanOld) await cleanQuietly($, options?.language)
+    }
+    if (style.updateCheck || style.cleanOld) {
+      $.clock.after(VERSION_FIRST_MS, () => void housekeeping())
+      $.clock.every(VERSION_RECHECK_MS, () => void housekeeping())
     }
     return next(e)
   })
@@ -995,7 +1121,13 @@ export const register: Register = (on, options) => {
     }
     // 三個版本（正在跑、這台裝的、GitHub 上的）並說該打什麼；update 替你更新到 GitHub 上的版本
     if (arg === 'version') return { text: await versionReport($, options?.language) }
-    if (arg === 'update') return { text: await runUpdate($, options?.language) }
+    if (arg === 'update') return { text: await runUpdate($, options?.language, style.cleanOld) }
+    // 手動清：不看 cleanOld 選項
+    if (arg === 'clean') {
+      const removed = await cleanOldVersions($)
+      const u = await getU($, options?.language)
+      return { text: removed.length > 0 ? u.cleaned(removed) : u.nothingToClean }
+    }
     if (arg === 'saver status') {
       return { text: s.saverStatus((await $.store.get('tokenSaver')) === true) }
     }
@@ -1566,7 +1698,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
   mono: { done: '#e2e8f0', active: '#ffffff', pending: '#718096', track: '#2d2d2d' },
 }
 
-type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean }
+type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean; cleanOld: boolean }
 // language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
@@ -1585,6 +1717,7 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
     enforce: pick(o?.requireReport, ['on', 'off'], 'on') === 'on',
     turnBadge: pick(o?.turnBadge, ['on', 'off'], 'on') === 'on',
     updateCheck: pick(o?.updateCheck, ['on', 'off'], 'on') === 'on',
+    cleanOld: pick(o?.cleanOld, ['on', 'off'], 'on') === 'on',
   }
 }
 

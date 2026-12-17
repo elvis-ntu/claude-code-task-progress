@@ -101,7 +101,7 @@ test('GitHub unreachable: nothing is pinned and version shows unknown', { option
   expect(r.text).toContain('latest on GitHub: unknown')
 })
 
-test('updateCheck off never checks', { options: { language: 'en', updateCheck: 'off' } }, async ($: any, on: any) => {
+test('updateCheck off never checks', { options: { language: 'en', updateCheck: 'off', cleanOld: 'off' } }, async ($: any, on: any) => {
   const { clock, status, calls } = engine(on, { running: '0.2.28', installed: '0.2.28', latest: '0.2.29' })
   await start($)
   await clock.advance(10_000)

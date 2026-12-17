@@ -57,7 +57,10 @@ claude plugin install task-progress --marketplace elvis-ntu/claude-code-task-pro
 | 指令 | 做什麼 |
 |---|---|
 | `/task-progress version` | 列出三個版本，以及要不要做什麼 |
-| `/task-progress update` | 先更新 marketplace 再更新外掛，並確認新版真的裝上了；之後打 `/reload-plugins` |
+| `/task-progress update` | 先更新 marketplace 再更新外掛，並確認新版真的裝上了，再刪掉這台電腦上的舊版；之後打 `/reload-plugins` |
+| `/task-progress clean` | 馬上刪掉這台電腦上的舊版（不管 `cleanOld` 開或關） |
+
+**舊版不會一直留在電腦裡。** Claude Code 每次更新都把新版裝進新的資料夾（`~/.claude/plugins/cache/<marketplace>/task-progress/<版本>/`），舊的只標成孤立、先留著；換過 marketplace 的話，舊 marketplace 底下那份也留著。外掛在開 session、`/reload-plugins` 之後（之後每 6 小時）和 `/task-progress update` 之後，會刪掉這些舊版資料夾，有刪東西時跳一則通知。裝好的那份和這個 session 正在跑的那份一定留著（還沒 `/reload-plugins` 的話，舊的那份等 reload 後才刪）。可用選項「Remove old versions」（`cleanOld`）關掉。
 
 第三方 marketplace 預設不會自動更新，沒打開的話不會收到新版，也不會有任何更新提醒。想自動收到更新：執行 `/plugin`，進 **Marketplaces** 分頁，選 `claude-code-task-progress`，把 auto-update 打開。之後 Claude Code 會在 session 開始後於背景檢查新版，裝好時顯示 `Plugin updated: … · Run /reload-plugins to apply`。
 
@@ -76,7 +79,7 @@ claude plugin update task-progress
 > scripts/release.sh -m "這版改了什麼"          # 0.2.28 → 0.2.29；也可以 minor、major 或指定版本
 > ```
 >
-> 它只從 `main` 發，而且這份不能落後 GitHub；先跑測試和 `claude plugin validate`，任何一項失敗就停；升版號；提交並推上去；等到 GitHub 真的是新版；再更新這台電腦並確認裝上了。剩下只要在每個開著的 session 打 `/reload-plugins`；別台電腦會看到上面那行提示，打 `/task-progress update` 就跟上。
+> 它只從 `main` 發，而且這份不能落後 GitHub；先跑測試和 `claude plugin validate`，任何一項失敗就停；升版號；提交並推上去；等到 GitHub 真的是新版；再更新這台電腦並確認裝上了。剩下只要在每個開著的 session 打 `/reload-plugins`（reload 後舊版資料夾會自動刪掉）；別台電腦會看到上面那行提示，打 `/task-progress update` 就跟上。
 
 ## 使用
 
@@ -135,6 +138,7 @@ claude plugin update task-progress
 > - 回覆結束徽章改成跟 `Worked for 22s` 在同一行，不再自己佔一行、把那行字擠到下一行還往右縮；以問句結尾的回覆也不再把進行中那步打勾：它多半正在等你回答（「要我提交並推上去嗎？」），面板不會再一邊寫「全部完成 3/3」、一邊掛著「⏸ 等待你回應」（0.2.28 起）。
 > - 外掛會自己檢查版本：開 session 時（之後每 6 小時）比對這個 session 正在跑的、這台電腦裝的、GitHub 上最新的三個版本，對不上時在提示列下方釘一行，講清楚該打什麼（`/task-progress update` 或 `/reload-plugins`）；`/task-progress version` 列出三個版本，`/task-progress update` 依序更新 marketplace 和外掛並確認真的裝上；可用新選項「Check for updates」關掉。給維護者：`scripts/release.sh` 一個指令發版（0.2.29 起）。
 > - 正常答完的回覆，不再把沒做完的那步打勾。進行中那步裡只要有工具被拒絕（權限規則、auto mode 的分類器，例如「Blocked by auto mode」、hook），或回覆最後一段說還有沒做的（「剩下 push」「還沒部署」、not yet…），那步就留著不打勾，標「被擋下，沒做完」或「沒做完（回覆說還有剩）」；標題列寫「⚠ 還有 1 項沒做完」而不是「全部完成」，還沒開始的步驟也不標略過，回覆結束徽章改成橘色「⚠ 沒做完」，不是綠色「✔ 完成」。被擋後重試成功的同一個呼叫、子代理被擋、上一則回覆被擋，都不算；Claude 若用別的方法做完，會自己標完成。提醒和工具說明也這樣告訴 Claude，並要它在步驟沒做完時用問句結尾（0.2.30 起）。
+> - 更新後自動刪掉舊版：開 session、`/reload-plugins` 和 `/task-progress update` 之後，刪掉 `~/.claude/plugins/cache` 裡這個外掛的舊版資料夾（包括舊 marketplace 底下留下的那份），只留裝好的和正在跑的；`/task-progress clean` 可手動清；可用新選項「Remove old versions」關掉（0.2.31 起）。
 
 待辦 0%、完成 100%。進行中的任務用 `set_tasks` 回報時，百分比是 `done ÷ total` 算出來的真實數字（上限 99%，完成後才變 100%），右側也會顯示 `3/10` 這樣的數量。
 
@@ -173,7 +177,8 @@ claude plugin update task-progress
         "showWorking": "on",
         "spinnerProgress": "on",
         "turnBadge": "on",
-        "updateCheck": "on"
+        "updateCheck": "on",
+        "cleanOld": "on"
       }
     }
   }
@@ -269,6 +274,13 @@ claude plugin update task-progress
 |---|---|
 | `on`（預設） | 開 session 時和之後每 6 小時，比對正在跑的、這台裝的、GitHub 上的版本；對不上時在提示列下方釘一行說該打什麼（見[更新](#更新)） |
 | `off` | 不檢查（不連 GitHub，也不執行 `claude` 指令） |
+
+### 刪除舊版 `cleanOld`
+
+| 值 | 效果 |
+|---|---|
+| `on`（預設） | 開 session、`/reload-plugins` 之後（之後每 6 小時）和 `/task-progress update` 之後，刪掉外掛快取裡這個外掛的舊版資料夾；裝好的和這個 session 正在跑的那份留著（見[更新](#更新)） |
+| `off` | 不刪（Claude Code 會把它們標成孤立並留一陣子）；`/task-progress clean` 仍可手動清 |
 
 ### 未完成部分的樣式 `trackStyle`
 
@@ -370,7 +382,7 @@ claude plugin update task-progress
 
 **它不做什麼：**
 - 不上傳或傳送你的任何資料給任何人。唯一的網路請求是檢查更新：從 GitHub（`api.github.com`）讀這個外掛自己的 `.claude-plugin/plugin.json`，除了任何網路請求都會帶的 IP 位址，不送出你的任何東西。用 `updateCheck: off` 可以關掉。
-- 不寫你的檔案。只讀一個檔案：自己的 `plugin.json`，用來知道正在跑哪一版。只執行一個命令 `claude`：檢查更新時列出已裝的外掛和 marketplace，以及你打 `/task-progress update` 時更新這個外掛。
+- 不寫你的檔案。只讀一個檔案：自己的 `plugin.json`，用來知道正在跑哪一版。唯一會刪的是 Claude Code 外掛快取（`~/.claude/plugins/cache`）裡這個外掛自己的舊版資料夾，而且不刪任何外掛裝好或正在跑的那份；用 `cleanOld: off` 可以關掉。只執行一個命令 `claude`：列出已裝的外掛和 marketplace（檢查更新、找出哪些舊版可以刪），以及你打 `/task-progress update` 時更新這個外掛。
 - 不自己呼叫模型。
 
 **你可以自己驗證：**
