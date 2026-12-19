@@ -139,6 +139,7 @@ claude plugin update task-progress
 > - 外掛會自己檢查版本：開 session 時（之後每 6 小時）比對這個 session 正在跑的、這台電腦裝的、GitHub 上最新的三個版本，對不上時在提示列下方釘一行，講清楚該打什麼（`/task-progress update` 或 `/reload-plugins`）；`/task-progress version` 列出三個版本，`/task-progress update` 依序更新 marketplace 和外掛並確認真的裝上；可用新選項「Check for updates」關掉。給維護者：`scripts/release.sh` 一個指令發版（0.2.29 起）。
 > - 正常答完的回覆，不再把沒做完的那步打勾。進行中那步裡只要有工具被拒絕（權限規則、auto mode 的分類器，例如「Blocked by auto mode」、hook），或回覆最後一段說還有沒做的（「剩下 push」「還沒部署」、not yet…），那步就留著不打勾，標「被擋下，沒做完」或「沒做完（回覆說還有剩）」；標題列寫「⚠ 還有 1 項沒做完」而不是「全部完成」，還沒開始的步驟也不標略過，回覆結束徽章改成橘色「⚠ 沒做完」，不是綠色「✔ 完成」。被擋後重試成功的同一個呼叫、子代理被擋、上一則回覆被擋，都不算；Claude 若用別的方法做完，會自己標完成。提醒和工具說明也這樣告訴 Claude，並要它在步驟沒做完時用問句結尾（0.2.30 起）。
 > - 更新後自動刪掉舊版：開 session、`/reload-plugins` 和 `/task-progress update` 之後，刪掉 `~/.claude/plugins/cache` 裡這個外掛的舊版資料夾（包括舊 marketplace 底下留下的那份），只留裝好的和正在跑的；`/task-progress clean` 可手動清；可用新選項「Remove old versions」關掉（0.2.31 起）。
+> - VS Code 終端機裡各欄對齊：「處理中」列的跑馬燈和上面的進度條一樣寬（預設的 solid 條時多 2 格，後面的「—」和工具數往右偏）；終端機裡任務名稱的全形「：；！？」改畫成半形加空格（一樣佔 2 格），因為 VS Code 關掉 GPU 加速時照字型實際寬度畫字，UI 字型把「：」壓成半形寬，那一列後面全部往左偏 1 格；桌面版照原樣（0.2.32 起）。
 
 待辦 0%、完成 100%。進行中的任務用 `set_tasks` 回報時，百分比是 `done ÷ total` 算出來的真實數字（上限 99%，完成後才變 100%），右側也會顯示 `3/10` 這樣的數量。
 

@@ -1403,7 +1403,13 @@ export const register: Register = (on, options) => {
     // 進度條：每欄固定寬度，桌面版（比例字型）也會對齊
     // auto：桌面版用 candy，終端機用 solid
     const chosen = style.bar === 'auto' ? (Svg ? 'candy' : 'solid') : style.bar
-    const bar = (pct: number, c: string, st: Status = 'in_progress') => {
+    // 終端機的任務名稱：全形冒號等標點換成半形加空格（一樣佔 2 格）。
+    // 2026-12-19 Elvis 截圖：「右下角改成「出發」：滑到港口…」那列，「：」之後的字和整條進度條往左偏 1 格。
+    // Claude Code 和 xterm.js 都把「：」算 2 格，但 VS Code 終端機關掉 GPU 加速時用 DOM 畫，照字型的實際寬度排，
+    // UI 字型（微軟正黑體 UI 等）把「：；」壓成半形寬，於是那一列後面全部錯位。桌面版畫 SVG 條、比例字型，不用換
+    const cellSafe = (t: string) => (Svg ? t : t.replace(/[：；！？]/g, c => `${HALF_PUNCT[c] ?? c} `))
+    const barBoxW = (FALLBACK[chosen] ?? chosen) === 'solid' ? BAR_W : BAR_W + 2
+    const bar =(pct: number, c: string, st: Status = 'in_progress') => {
       // 桌面版一律畫 SVG：比例字型下字元寬度不固定，字元進度條會超出欄寬、蓋到旁邊的百分比
       if (Svg) {
         const d = svgBar(SVG_KINDS.includes(chosen) ? chosen : 'flat', pct, c, st, style.track === 'dashed')
@@ -1449,8 +1455,10 @@ export const register: Register = (on, options) => {
       const span = w - seg
       const k = tick % (span * 2)
       const pos = k <= span ? k : span * 2 - k
+      // 框寬要和上面任務列的進度條一樣：solid 是 BAR_W，字元條是 BAR_W + 2。
+      // 0.2.31 以前固定 BAR_W + 2，solid（終端機預設）時「處理中」列後面的「—」和工具數往右多推 2 格
       return (
-        <Box width={w + 2} flexShrink={0}>
+        <Box width={barBoxW} flexShrink={0}>
           <Text color={th.pending}>{'┄'.repeat(pos)}</Text>
           <Text color={th.active} bold>{'━'.repeat(seg)}</Text>
           <Text color={th.pending}>{'┄'.repeat(w - seg - pos)}</Text>
@@ -1500,7 +1508,7 @@ export const register: Register = (on, options) => {
           {finished ? doneBadge : <Text bold>{header}</Text>}
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
           {cur ? (
-            <Text color={color(cur.status)}>{`${ic[cur.status]} ${clip(cur.title, 24)}`.trim()}</Text>
+            <Text color={color(cur.status)}>{`${ic[cur.status]} ${clip(cellSafe(cur.title), 24)}`.trim()}</Text>
           ) : finished ? null : (
             <Text color={th.done}>{s.allDone}</Text>
           )}
@@ -1610,7 +1618,7 @@ export const register: Register = (on, options) => {
                 </Box>
               ) : null}
               <Box width={nameW} flexShrink={0}>
-                <Text dimColor={t.status === 'completed'} wrap="truncate-end">{t.title}</Text>
+                <Text dimColor={t.status === 'completed'} wrap="truncate-end">{cellSafe(t.title)}</Text>
               </Box>
               {bar(pct, c, st)}
               <Box width={5} flexShrink={0}>
@@ -1782,6 +1790,8 @@ function clip(s: string, n: number): string {
 }
 
 // ---------- 桌面版的 SVG 進度條 ----------
+// 終端機上寬度不可靠的全形標點 → 半形（後面補一個空格，佔的格數不變）
+const HALF_PUNCT: Record<string, string> = { '：': ':', '；': ';', '！': '!', '？': '?' }
 const SVG_KINDS = ['candy', 'stripes', 'glossy', 'neon']
 // 終端機沒有 Svg，退回最接近的字元樣式
 const FALLBACK: Record<string, string> = { candy: 'solid', stripes: 'segments', glossy: 'segments', neon: 'line' }
