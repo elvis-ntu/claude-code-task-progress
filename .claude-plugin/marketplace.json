@@ -1,5 +1,5 @@
 {
   "name": "claude-code-task-progress",
-  "owner": { "name": "Elvis" },
+  "owner": { "name": "Elvis Huang" },
   "plugins": [{ "name": "task-progress", "source": "./" }]
 }
