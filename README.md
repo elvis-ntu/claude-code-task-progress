@@ -2,9 +2,9 @@
 
 # Task Progress for Claude Code
 
-### Know what Claude is doing, and when it will be done.
+### Know what Claude is doing, and how far along it is.
 
-Live progress bars, real percentages and a time estimate for every task,<br>
+Live progress bars, real percentages and time spent for every task,<br>
 right above your prompt. Free and open source.
 
 [![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=5b6cff)](docs/guide.md#update)
@@ -35,7 +35,7 @@ A long job in Claude Code leaves you guessing. Is it stuck? How far along is it?
 |---|---|
 | 📊 **A bar for every task** | Each step Claude plans gets its own bar, with the overall progress and percentage in the header. |
 | 🎯 **Real numbers, never guessed** | The percentage is what Claude actually reports: 7 of 12 files done is 58%. A step with no count shows `—`, never a made-up number. |
-| ⏱️ **Time you can plan around** | How long each task took, to the second, and an estimate of the time left. |
+| ⏱️ **Time at a glance** | How long each task took, to the second. The time left is a rough estimate from the tasks finished so far, for reference only. |
 | 🚦 **Always know whose turn it is** | One clear badge when everything is done, when Claude is waiting for your answer, and when a reply ended with work left. |
 | 🎨 **Yours to style** | 10 bar styles, 5 color themes, 5 icon sets and 3 layouts. |
 | 🌏 **Speaks your language** | English, 繁體中文, 简体中文, 日本語, 한국어, Español, Deutsch and Français, picked automatically. |

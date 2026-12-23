@@ -2,9 +2,9 @@
 
 # Task Progress for Claude Code
 
-### Claude 做到哪、還要多久，一眼就知道。
+### Claude 在做什麼、做到哪，一眼就知道。
 
-每個任務一條即時進度條，附上真實的百分比與預估剩餘時間，<br>
+每個任務一條即時進度條，附上真實的百分比與花費時間，<br>
 就顯示在輸入框上方。免費、開放原始碼。
 
 [![版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5b6cff)](docs/guide.zh-TW.md#更新)
@@ -35,7 +35,7 @@ Claude Code 跑長一點的工作時，你只能猜：是不是卡住了？做�
 |---|---|
 | 📊 **每個任務一條進度條** | Claude 規劃的每一步各有一條進度條，標題列顯示整體進度與百分比。 |
 | 🎯 **只用真實數字，不用猜的** | 百分比來自 Claude 實際回報的數量：12 個檔案做完 7 個就是 58%。沒有數量的步驟顯示 `—`，不會編一個數字。 |
-| ⏱️ **時間心裡有數** | 每個任務花了多久，精確到秒，還有預估的剩餘時間。 |
+| ⏱️ **時間一目了然** | 每個任務花了多久，精確到秒。剩餘時間是依已完成的任務推估的，僅供參考。 |
 | 🚦 **輪到誰一目了然** | 全部做完、Claude 在等你回答、回覆結束但還有沒做完的，各有一個清楚的徽章。 |
 | 🎨 **樣式隨你挑** | 10 種進度條樣式、5 種配色、5 組圖示、3 種版面。 |
 | 🌏 **會說你的語言** | 繁體中文、简体中文、English、日本語、한국어、Español、Deutsch、Français，自動判斷。 |

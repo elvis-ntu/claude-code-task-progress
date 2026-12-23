@@ -139,7 +139,7 @@ The overall percentage is the average across all tasks.
 - With more than 6 tasks, only the latest 6 are shown, and earlier ones collapse into "N earlier tasks above".
 - When the space above the prompt is short (for example, while running tools fill the screen), the panel first drops the "Working" row. If it still does not fit but has 3 or more rows, the full list scrolls: a "↓ n more" row appears, and you scroll with the mouse wheel, or press ctrl+x tab to focus the panel and use the arrow keys. With only 2 rows it shows the header and the current task (the rest counted as "+N not shown" in the header), and with 1 row it switches to the one-line `compact` layout. `/task-progress list` prints every task at any time.
 
-Estimated time remaining = average duration of finished tasks × remaining tasks. At least one task must be finished before it is shown.
+Estimated time remaining = average duration of finished tasks × remaining tasks. At least one task must be finished before it is shown. It is a rough figure for reference only: tasks differ in size, so the real time can be quite different.
 
 ## Configuring styles
 
