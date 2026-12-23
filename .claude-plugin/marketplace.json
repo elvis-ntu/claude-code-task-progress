@@ -1,5 +1,6 @@
 {
   "name": "claude-code-task-progress",
+  "description": "Task Progress for Claude Code: a live progress bar, real percentage and time spent for every task, right above the prompt, plus a rough estimate of the time left. Free and open source.",
   "owner": { "name": "Elvis Huang" },
   "plugins": [{ "name": "task-progress", "source": "./" }]
 }
