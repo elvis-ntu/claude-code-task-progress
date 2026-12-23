@@ -1393,7 +1393,17 @@ export const register: Register = (on, options) => {
     const Svg = e.surface === 'desktop' || e.surface === 'vscode' ? ui.Svg : undefined
     const th = THEMES[style.theme] ?? THEMES.default!
     const ic = ICONS[style.icons] ?? ICONS.symbols!
-    const nameW = Math.max(10, Math.min(30, e.props.bodyColumns - BAR_W - 28))
+    const iconW = style.icons === 'none' ? 0 : 3
+    // 桌面版／VS Code 擴充的進度條是像素寬的 SVG：名稱欄和進度條一起照面板寬度分配（見 svgLayout）；終端機照舊
+    const lay = Svg ? svgLayout(e.props.bodyColumns, iconW) : null
+    const nameW = lay ? lay.nameW : Math.max(10, Math.min(30, e.props.bodyColumns - BAR_W - 28))
+    const barPx = lay ? lay.barPx : SVG_BAR_MAX
+    // 橫列各欄之間空 1 格。桌面版／VS Code 擴充的橫列預設「放不下就換行」，而且 gap 同時是行距（一整行高）：
+    // 2026-12-23 Elvis 截圖（VS Code 擴充）每個任務的時間被擠到下一行、中間再空一行，一個任務佔掉三行的高度。
+    // 任務列不換行（尾端文字放不下時以「…」收尾，和終端機一樣）、行距 0、文字和進度條垂直置中；終端機的樹不變
+    const rowP = Svg ? ({ columnGap: 1, rowGap: 0, flexWrap: 'nowrap', alignItems: 'center' } as const) : ({ gap: 1 } as const)
+    // 單列版面（compact、header）：放不下時仍然換行，但換行後不留空白行
+    const lineP = Svg ? ({ columnGap: 1, rowGap: 0, alignItems: 'center' } as const) : ({ gap: 1 } as const)
     // 略過的步驟（用不到）不算進百分比和完成數
     const real = countable(tasks)
     const total = tasks.length === 0 ? 0 : real.length === 0 ? 100 : real.reduce((s, t) => s + eff(t), 0) / real.length
@@ -1412,7 +1422,7 @@ export const register: Register = (on, options) => {
     const bar =(pct: number, c: string, st: Status = 'in_progress') => {
       // 桌面版一律畫 SVG：比例字型下字元寬度不固定，字元進度條會超出欄寬、蓋到旁邊的百分比
       if (Svg) {
-        const d = svgBar(SVG_KINDS.includes(chosen) ? chosen : 'flat', pct, c, st, style.track === 'dashed')
+        const d = svgBar(SVG_KINDS.includes(chosen) ? chosen : 'flat', pct, c, st, style.track === 'dashed', barPx)
         return <Box flexShrink={0}><Svg source={d.source} alt={`${pct}%`} width={d.w} height={d.h} /></Box>
       }
       const kind = FALLBACK[chosen] ?? chosen
@@ -1447,7 +1457,7 @@ export const register: Register = (on, options) => {
     // 不確定總量的進度，不給百分比：只畫一段來回移動的亮塊，旁邊是真實經過的秒數
     const sweep = () => {
       if (Svg) {
-        const d = svgSweep(tick, th.active, th.pending)
+        const d = svgSweep(tick, th.active, th.pending, barPx)
         return <Box flexShrink={0}><Svg source={d.source} alt={s.working} width={d.w} height={d.h} /></Box>
       }
       const w = BAR_W
@@ -1504,7 +1514,7 @@ export const register: Register = (on, options) => {
     const compactRow = () => {
       const cur = tasks.find(t => t.status === 'in_progress') ?? tasks.find(t => t.status === 'pending')
       return (
-        <Box paddingX={1} gap={1}>
+        <Box paddingX={1} {...lineP}>
           {finished ? doneBadge : <Text bold>{header}</Text>}
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
           {cur ? (
@@ -1520,7 +1530,7 @@ export const register: Register = (on, options) => {
 
     if (style.layout === 'header') {
       return (
-        <Box paddingX={1} gap={1}>
+        <Box paddingX={1} {...lineP}>
           {finished ? doneBadge : <Text bold>{header}</Text>}
           {bar(total, total >= 100 ? th.done : th.active, total >= 100 ? 'completed' : 'in_progress')}
           {tail}
@@ -1558,16 +1568,15 @@ export const register: Register = (on, options) => {
         outside = tasks.length - shown.length
       }
     }
-    const iconW = style.icons === 'none' ? 0 : 3
     const workingRow =
       !showWorking ? null : ask !== null && !waiting ? (
         // 回答進行中卻在等使用者（選擇題、權限確認）：不跑馬燈、不計時
-        <Box key="working" gap={1}>
+        <Box key="working" {...rowP}>
           {iconW > 0 ? <Box width={iconW} flexShrink={0} /> : null}
           {askBadge}
         </Box>
       ) : (
-        <Box key="working" gap={1}>
+        <Box key="working" {...rowP}>
           {iconW > 0 ? (
             <Box width={iconW} flexShrink={0}>
               <Text color={th.active}>{spin}</Text>
@@ -1587,7 +1596,7 @@ export const register: Register = (on, options) => {
 
     return (
       <Box flexDirection="column" paddingX={1}>
-        <Box gap={1}>
+        <Box {...rowP}>
           <Box width={iconW + (iconW > 0 ? 1 : 0) + nameW} flexShrink={0}>
             {finished ? (
               <Text wrap="truncate-end">{doneBadge}</Text>
@@ -1610,7 +1619,7 @@ export const register: Register = (on, options) => {
           const st: Status = t.skipped ? 'pending' : t.status
           const c = color(st)
           return (
-            <Box key={`${i}-${t.title}`} gap={1}>
+            <Box key={`${i}-${t.title}`} {...rowP}>
               {iconW > 0 ? (
                 <Box width={iconW} flexShrink={0}>
                   {/* 回答進行中，進行中那項的圖示會轉：就算百分比還沒動，也看得出正在做 */}
@@ -1802,10 +1811,33 @@ function mix(hex: string, to: string, t: number): string {
   return `#${a.map((v, i) => Math.round(v + ((b[i] ?? 0) - v) * t).toString(16).padStart(2, '0')).join('')}`
 }
 
-function svgBar(kind: string, pct: number, c: string, st: Status, dashed: boolean): { source: string; w: number; h: number } {
+// 桌面版／VS Code 擴充的欄寬分配。進度條是像素寬，其他欄是「格」（"0" 的寬度）；
+// 0.2.32 以前進度條固定 180px（VS Code 裡約 26 格），名稱欄卻照終端機的 14 格進度條算，
+// 面板不到 87 格寬時尾端的時間永遠放不下：VS Code 擴充的側邊欄通常只有 60 格上下。
+// 現在先留給尾端文字 SVG_TAIL 格，剩下的分給名稱（約六成）和進度條（約四成）；
+// 夠寬時（87 格以上）和以前一樣是名稱 30 格、進度條 180px
+const SVG_BAR_MAX = 180
+// 一格大約幾 px：VS Code 預設 13px 的 Segoe UI 是 7px。實際的格更寬時，進度條佔的格數比估的少，尾端只會更寬鬆
+const SVG_CELL_PX = 7
+// 進度條最短幾格（84px：candy 扣掉 24px 的圖示還有 58px 的條）
+const SVG_BAR_MIN = 12
+// 留給尾端文字的格數：放得下「⚠ 還有 2 項沒做完」「5 項 · 共用 7m55s」
+const SVG_TAIL = 17
+function svgLayout(columns: number, iconW: number): { nameW: number; barPx: number } {
+  const maxBar = Math.ceil(SVG_BAR_MAX / SVG_CELL_PX)
+  // 兩側留白 2、圖示欄和它後面的間隔、名稱後的間隔、進度條後的間隔和百分比 5 格、尾端文字前的間隔
+  const fixed = 2 + (iconW > 0 ? iconW + 1 : 0) + 1 + 1 + 5 + 1
+  const avail = columns - fixed - SVG_TAIL
+  const want = Math.max(SVG_BAR_MIN, Math.min(maxBar, Math.round(avail * 0.4)))
+  const nameW = Math.max(10, Math.min(30, avail - want))
+  // 名稱欄到上限後，多出來的給進度條
+  const barCells = Math.max(SVG_BAR_MIN, Math.min(maxBar, avail - nameW))
+  return { nameW, barPx: Math.min(SVG_BAR_MAX, barCells * SVG_CELL_PX) }
+}
+
+function svgBar(kind: string, pct: number, c: string, st: Status, dashed: boolean, W = SVG_BAR_MAX): { source: string; w: number; h: number } {
   const hi = mix(c, '#ffffff', 0.45)
   const lo = mix(c, '#000000', 0.25)
-  const W = 180
   const wrap = (h: number, body: string) => ({
     w: W,
     h,
@@ -1939,10 +1971,10 @@ function toolSpec(isDeferred: boolean): ToolSpec {
 }
 
 // 處理中的不確定進度：灰色虛線軌道上一塊來回移動的亮塊（桌面版）
-function svgSweep(tick: number, c: string, track: string): { source: string; w: number; h: number } {
-  const W = 180
+function svgSweep(tick: number, c: string, track: string, W = SVG_BAR_MAX): { source: string; w: number; h: number } {
   const H = 20
-  const seg = 48
+  // 亮塊佔軌道的比例不變（180px 時 48px）
+  const seg = Math.round((W * 48) / SVG_BAR_MAX)
   const span = W - 4 - seg
   const step = 8
   const k = (tick * step) % (span * 2)
