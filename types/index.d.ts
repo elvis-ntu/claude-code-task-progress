@@ -52,6 +52,8 @@ declare module 'claude-code' {
       ask: AskState | null
       endings: TurnEnding[]
       blocked: BlockedCall | null
+      /** True while the person has collapsed the band above the prompt (the engine then draws only its own dim "plugin panel hidden" line) */
+      collapsed: boolean
     }
   }
 }

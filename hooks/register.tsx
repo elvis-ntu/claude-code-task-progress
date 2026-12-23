@@ -39,6 +39,16 @@ const endingsAtom = atom({ plugin: 'task-progress', key: 'endings' } as const, [
 // 有工具被擋，就不算做完（2026-12-17 Elvis 截圖：push 被 auto mode 擋下，面板還寫「commit / push / 部署」打勾、
 // 「全部完成 4/4」——「明明在等我部署，卻顯示部署完成」）。每輪開始清空
 const blockedAtom = atom({ plugin: 'task-progress', key: 'blocked' } as const, null as BlockedCall | null)
+// 面板被收起來了（ctrl+x ctrl+a 或點 [-]）：這時面板的樹照樣要回，但一格都不會畫出來，Claude Code 只留一行灰色的
+// 「▸ plugin panel hidden · ctrl+x ctrl+a or click to show」，那行是引擎畫的，plugin 改不了字也改不了顏色
+// （2026-12-23 Elvis：收起來時這行可以是黃色的嗎？再把左右移動的 bar 放同一行，才知道有在工作不是當機了）。
+// 所以收起來時改在輸入框下方的狀態列自己畫一行黃色的摘要。狀態列的 hook 拿不到 isCollapsed，由面板的 hook 記在這裡
+const collapsedAtom = atom({ plugin: 'task-progress', key: 'collapsed' } as const, false)
+// 面板的 hook 上次看到的收合狀態：有變才寫 atom（每次重畫都寫會一直叫狀態列重畫）。
+// null＝這份模組還沒畫過面板（剛載入或 reload）：第一次一定寫，蓋掉 $.state 裡可能過期的值
+let bandCollapsed: boolean | null = null
+// 黃色摘要行的顏色（跟主題無關：使用者要的就是黃色）
+const COLLAPSED_COLOR = '#facc15'
 // 最多記這麼多輪（更早的結束行照內建畫）
 const MAX_ENDINGS = 200
 // 結束行的 durationMs 和 turn.complete 的應該一樣；保險起見容許這麼多毫秒的差
@@ -1064,11 +1074,94 @@ export const register: Register = (on, options) => {
       )
     // 內建那行上面自帶一行空白（top margin）：靠上對齊時徽章會落在那行空白上、自己佔一行，
     // 原本的字被擠到下一行還縮排（2026-12-17 Elvis 截圖）。靠下對齊，徽章就跟「Worked for 22s」同一行
+    // 徽章和後面那格空白不准被壓窄：內建那行佔整列寬，三樣加起來超出列寬，橫列會照原寬度的比例壓窄每一樣。
+    // 「⏸ 等待你回應」14 格被壓成 13 格，尾端那格空白折到第二行，變成第二行開頭一小塊琥珀色，
+    // 徽章自己留在空白那行（2026-12-23 Elvis 截圖）；「✔ 完成」只有 7 格，壓不到 1 格，所以之前沒事
     return (
       <Box flexDirection="row" alignItems="flex-end">
-        {badge}
-        <Text> </Text>
+        <Box flexShrink={0}>{badge}</Box>
+        <Box flexShrink={0}>
+          <Text> </Text>
+        </Box>
         {line}
+      </Box>
+    )
+  })
+
+  // 面板收起來時（見 collapsedAtom）：在輸入框下方的狀態列最上面加一行黃色摘要，
+  // 「▸ 任務進度 2/5  40%  ┄┄━━━━┄┄  ● 目前的任務 · 已 1m20s」。回答進行中（或在等背景工作）時那段亮塊左右來回移動，
+  // 看得出還在跑、不是當機；在等使用者時改成琥珀色「等待你回應」、不動也不計時；答完了寫全部完成或還有幾項沒做完。
+  // 使用者自己的狀態列（statusLine 指令的輸出）原樣留在下面。面板沒收起來、或面板本來就不畫（沒任務也沒在做事）時不加
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    if (!style.collapsedLine || e.props.maxRows < 1) return next(e)
+    // 先讀 atom（訂閱：收合／展開時重畫）；這份模組畫過面板的話以它看到的為準
+    const stored = await read($, collapsedAtom)
+    if (!(bandCollapsed ?? stored)) return next(e)
+    const tasks = await read($, tasksAtom)
+    const startedAt = style.working ? await read($, turnAtom) : null
+    const now = await $.clock.now()
+    const bg = style.working ? (await read($, bgAtom)).filter(j => now - j.since < BG_MAX_MS) : []
+    const allCompleted = tasks.length > 0 && tasks.every(t => t.status === 'completed')
+    const waiting = startedAt === null && bg.length > 0 && !allCompleted
+    const since = startedAt ?? (waiting ? Math.min(...bg.map(j => j.since)) : null)
+    const ask = await read($, askAtom)
+    // 和面板同一個條件：面板不畫的時候，引擎那行「plugin panel hidden」也不會出現
+    if (tasks.length === 0 && since === null && ask === null) return next(e)
+
+    const s = await getS($, options?.language)
+    const th = THEMES[style.theme] ?? THEMES.default!
+    const ic = ICONS[style.icons] ?? ICONS.symbols!
+    const { Box, Text } = $.ui.resolve(e)
+    const real = countable(tasks)
+    const doneN = real.filter(t => t.status === 'completed').length
+    const total = tasks.length === 0 ? 0 : real.length === 0 ? 100 : real.reduce((sum, t) => sum + eff(t), 0) / real.length
+    const head = tasks.length === 0 ? '▸' : `▸ ${s.panelTitle(doneN, real.length)}  ${Math.round(total)}%`
+    // 在動：回答進行中或在等背景工作，而且不是停下來等使用者。只有這時才讀 tick（訂閱＝每 120ms 重畫一次）
+    const moving = since !== null && (ask === null || waiting)
+    const settled = startedAt === null && !waiting
+    const tick = moving ? await read($, tickAtom) : 0
+    // 和面板「處理中」列同一段亮塊：4 格寬，在 BAR_W 格裡來回
+    const seg = 4
+    const span = BAR_W - seg
+    const k = tick % (span * 2)
+    const pos = k <= span ? k : span * 2 - k
+    const body = moving ? (
+      <Box width={BAR_W} flexShrink={0}>
+        <Text color={th.pending}>{'┄'.repeat(pos)}</Text>
+        <Text color={COLLAPSED_COLOR} bold>{'━'.repeat(seg)}</Text>
+        <Text color={th.pending}>{'┄'.repeat(span - pos)}</Text>
+      </Box>
+    ) : ask !== null ? (
+      <Box flexShrink={0}>
+        <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
+      </Box>
+    ) : null
+    const cur = tasks.find(t => t.status === 'in_progress')
+    const what = waiting
+      ? s.waitingBg(bg.filter(j => j.kind === 'shell').length, bg.filter(j => j.kind === 'agent').length)
+      : cur
+        ? `${ic.in_progress} ${cur.title.replace(/[：；！？]/g, c => `${HALF_PUNCT[c] ?? c} `)}`.trim()
+        : s.working
+    const tail = moving
+      ? `${what} · ${s.elapsed(fmt(Math.max(0, now - (since ?? now))))}`
+      : ask !== null
+        ? ''
+        : settled && allCompleted
+          ? `✔ ${s.allDone}`
+          : settled && tasks.length > 0
+            ? s.notFinished(real.length - doneN)
+            : ''
+    const rest = await next(e)
+    return (
+      <Box flexDirection="column">
+        <Box flexDirection="row" gap={1}>
+          <Box flexShrink={0}>
+            <Text color={COLLAPSED_COLOR} bold>{head}</Text>
+          </Box>
+          {body}
+          {tail !== '' ? <Text color={COLLAPSED_COLOR} wrap="truncate-end">{tail}</Text> : null}
+        </Box>
+        {rest}
       </Box>
     )
   })
@@ -1369,6 +1462,12 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    // 記下面板有沒有被收起來，給狀態列那行黃色摘要用（見 collapsedAtom）。寫不進去就算了：面板照畫
+    const isCollapsed = e.props.isCollapsed === true
+    if (bandCollapsed !== isCollapsed) {
+      bandCollapsed = isCollapsed
+      void update($, collapsedAtom, () => isCollapsed).catch(() => {})
+    }
     const tasks = await read($, tasksAtom)
     const startedAt = style.working ? await read($, turnAtom) : null
     const tick = await read($, tickAtom)
@@ -1776,7 +1875,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
   mono: { done: '#e2e8f0', active: '#ffffff', pending: '#718096', track: '#2d2d2d' },
 }
 
-type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean; cleanOld: boolean }
+type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean; cleanOld: boolean; collapsedLine: boolean }
 // language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
@@ -1796,6 +1895,7 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
     turnBadge: pick(o?.turnBadge, ['on', 'off'], 'on') === 'on',
     updateCheck: pick(o?.updateCheck, ['on', 'off'], 'on') === 'on',
     cleanOld: pick(o?.cleanOld, ['on', 'off'], 'on') === 'on',
+    collapsedLine: pick(o?.collapsedLine, ['on', 'off'], 'on') === 'on',
   }
 }
 

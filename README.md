@@ -142,6 +142,8 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - columns stay aligned in VS Code's terminal: the "Working" row's sweep is now as wide as the bars above it (with the default solid bar it was 2 cells wider, pushing its "—" and tool count right), and in the terminal a task title's full-width ：；！？ are drawn as half-width plus a space (same 2 cells), because with GPU acceleration off VS Code draws text with the font's own widths, and UI fonts squeeze ： to half width, shifting the rest of that row 1 cell left; the desktop app keeps titles as written (since 0.2.32).
 > - each task takes one line in the VS Code extension: in a narrow panel such as the sidebar (about 60 cells wide), each task's time ("took 4m39s") was pushed onto a second line with a whole blank line above it, so one task took the height of three lines (58px per task, now 22px). The extension wraps a row that does not fit and uses the column gap as a full line of row gap too, and the bar was a fixed 180px, leaving no room for the time after it. Now task rows in the desktop app and the VS Code extension do not wrap and have no row gap, and the bar shrinks with the panel (down to 84px): 17 cells are kept for the time first, and the rest is shared by the name and the bar; when it still does not fit, the time ends in "…", as in the terminal. A panel of 87 cells or more looks as before (30-cell name, 180px bar), and the terminal is unchanged (since 0.2.33).
 > - a reply that ends on a question now ticks off the step in progress when the question is about something else. Before, a push was done and the reply closed by asking what to do with another folder, yet the panel sat at "0/1, 0%" as if nothing had been done. The step now stays open only when a tool call in it was refused, or when the closing question is about that step: it shares a word with the step's title ("run tests, bump, commit" and "Shall I commit and push?"), names the same action in another language ("push" and 推上去), asks whether to go on, or says work is left. Otherwise the step is completed as usual and the panel still shows "⏸ Waiting for your reply"; steps not started yet stay for after your answer. This is read from the wording: a question that means the step without naming it gets the step ticked, so the tool description asks Claude to name the step in such a question (since 0.2.34).
+> - the amber "⏸ Waiting for your reply" badge at the end of a reply no longer leaves a small amber block at the start of the next row. The terminal's closing line (`Churned for 10m 55s`) takes the full width of the row, so the badge in front of it was squeezed by one cell and its last cell, a colored space, wrapped onto the second row, while the badge itself sat on the blank row above the line. The badge and the space after it now keep their width, so the badge is on the same row as the line again. The shorter green "✔ Done" badge was never squeezed (since 0.2.35).
+> - while the panel is hidden, a yellow line under the prompt shows the job is still running. Hiding the panel (ctrl+x ctrl+a, or the `[-]` mark) leaves only Claude Code's own grey line, "▸ plugin panel hidden · ctrl+x ctrl+a or click to show". That line belongs to Claude Code: a plugin can change neither its text nor its color, and it says nothing about whether Claude is still working. Now, while the panel is hidden in the terminal, the plugin adds one yellow line to the top of the status line under the prompt: "▸ Task progress 2/5  40%", then a block that moves left and right while Claude is working (or waiting on background work), the current task and the elapsed time. While Claude waits for you it shows the amber "⏸ Waiting for your reply" instead and nothing moves; when the reply has ended it says all done, or how many tasks are not finished. Your own status line stays below it, and the line goes away when the panel is shown again. Turn it off with the `collapsedLine` option (since 0.2.35).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -180,6 +182,7 @@ Add `pluginConfigs` to `~/.claude/settings.json`. The key format is `task-progre
         "showWorking": "on",
         "spinnerProgress": "on",
         "turnBadge": "on",
+        "collapsedLine": "on",
         "updateCheck": "on",
         "cleanOld": "on"
       }
@@ -270,6 +273,13 @@ The `candy` style has its own icons: pending ⏸, in progress ⚡, done 💎, un
 |---|---|
 | `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, orange "⚠ Not finished" when a call was blocked or the reply says work is left, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
 | `off` | Leave the line alone |
+
+### Yellow line while the panel is hidden `collapsedLine`
+
+| Value | Look |
+|---|---|
+| `on` (default) | While you have hidden the panel in the terminal (ctrl+x ctrl+a or the `[-]` mark), add a yellow line to the top of the status line under the prompt: tasks done, percentage, a block that moves left and right while Claude is working, the current task and the elapsed time. Your own status line stays below it. Claude Code's grey "plugin panel hidden" line stays as it is: a plugin cannot recolor it |
+| `off` | Add nothing to the status line |
 
 ### Check for updates `updateCheck`
 

@@ -59,6 +59,36 @@ test('a question gets the amber badge and an interrupted turn the red one', { op
   expect(stop).toContain('#ef4444')
 })
 
+// 2026-12-23 Elvis 截圖：「⏸ 等待你回應」的結束行，第二行開頭多一小塊琥珀色，徽章自己留在上面那行空白。
+// 內建那行佔整列寬，橫列放不下時每一樣都被壓窄：14 格的徽章變 13 格，尾端那格有底色的空白折到下一行。
+// 徽章和它後面那格空白都要包在不准壓窄的框裡（0.2.34 以前徽章直接是橫列的子節點，這個檢查會紅）
+test('the badge and the space after it never shrink, so the badge cannot wrap', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await turn($, 't1', 3000, '要用哪一個？')
+  const ui = await $.ui.mount({
+    plugin: 'task-progress',
+    requestId: 'm1',
+    surface: 'terminal',
+    component: 'TurnDuration',
+    props: { word: 'Baked', durationMs: 3000 },
+  })
+  const tree: any = await ui.drawn()
+  await ui.unmount()
+  expect(tree.props.flexDirection).toBe('row')
+  const [badge, space, rest] = tree.children
+  expect(tree.children.length).toBe(3)
+  expect(badge.type).toBe('Box')
+  expect(badge.props.flexShrink).toBe(0)
+  expect(JSON.stringify(badge)).toContain('等待你回應')
+  expect(JSON.stringify(badge)).toContain('#f59e0b')
+  expect(space.type).toBe('Box')
+  expect(space.props.flexShrink).toBe(0)
+  // 內建那行照原樣放在最後，可以被壓窄
+  expect(JSON.stringify(rest)).toContain('Baked for 3s')
+  expect(rest.props?.flexShrink).toBeUndefined()
+})
+
 // 兩輪一樣長：各自對到自己那一輪，已對過的行重畫時不變
 test('two turns of the same length each keep their own badge', { options: { language: 'en' } }, async ($: any, on: any) => {
   engine(on)

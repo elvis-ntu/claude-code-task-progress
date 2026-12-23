@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.34",
+  "version": "0.2.35",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "types": "./types/index.d.ts",
   "network": { "hosts": ["api.github.com"] },
@@ -122,6 +122,16 @@
       "type": "string",
       "title": "Color the line that ends each reply",
       "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "collapsedLine": {
+      "type": "string",
+      "title": "Yellow line while the panel is hidden",
+      "description": "on=while you have hidden the panel (ctrl+x ctrl+a or the [-] mark) in the terminal, add a yellow line to the top of the status line under the prompt: tasks done, percentage, the current task and elapsed time, with a block that moves left and right while Claude is working, so a hidden panel still shows it is running; your own status line stays below it; off=add nothing (Claude Code's grey \"plugin panel hidden\" line is its own and cannot be recolored)",
       "default": "on",
       "options": [
         "on",
