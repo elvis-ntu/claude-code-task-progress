@@ -971,12 +971,17 @@ export const register: Register = (on, options) => {
       // 標成完成會讓面板寫「全部完成 3/3」，旁邊卻掛著「等待你回應」，那步其實還沒做
       // （2026-12-17 Elvis 截圖：「跑測試、升版、提交」打勾了，提交根本還沒做）。等待時面板本來就不計時、不轉圈
       // 沒做完（被擋、回覆說還有剩）：進行中那步留在進行中、標「沒做完」；還沒開始的也不算「用不到」，標未結算
+      // 問句結尾但問的是別的事（2026-12-23 Elvis 截圖：push 做完了，最後問的是 wt-4 那包要留還是丟，
+      // 面板卻停在 0/1、0%）：這步照樣算做完，面板仍顯示「等待你回應」。只有這步被擋、或問句跟它有關才留著（見 questionHolds）
       const at = await $.clock.now()
+      const answer = fin.answer ?? ''
+      const holds = (t: ProgressTask): boolean =>
+        (blk !== null && (typeof t.startedAt !== 'number' || blk.at >= t.startedAt)) || questionHolds(answer, t.title)
       await update($, tasksAtom, prev =>
         prev.map(t =>
           t.status === 'in_progress' && !answered
             ? { ...t, interrupted: true }
-            : t.status === 'in_progress' && asked
+            : t.status === 'in_progress' && asked && holds(t)
             ? t
             : t.status === 'in_progress' && why !== undefined
             ? { ...t, unfinished: why }
@@ -1670,6 +1675,62 @@ function saysUnfinished(answer: string): boolean {
   return UNFINISHED_RE.some(re => re.test(last))
 }
 
+// 問句結尾時，進行中那步是不是還卡在等使用者回答。0.2.28 起問句結尾一律不打勾，但問的常常是別的事
+// （2026-12-23 Elvis 截圖：「把 wt-1 的兩筆 commit push 到 GitHub」做完了，最後問的是 wt-4 那包要留還是丟，
+// 面板停在 0/1、0%）。只有問句那一段（最後一段）符合下面任何一項才留著，否則這步照樣算做完：
+// - 說還有沒做的（還沒、not yet…，同 saysUnfinished）
+// - 問要不要接著做（繼續、proceed、go ahead…）：指的就是手上這步
+// - 提到這一步：跟標題有共同的詞（「跑測試、升版、提交」↔「要我提交並推上去嗎？」），
+//   或講的是同一個動作但語言不同（標題寫 push、問句寫「推上去」）
+// 標題抽不出任何詞（判斷不了）也留著：寧可多等，不要把沒做的打勾
+const PROCEED_RE =
+  /繼續|继续|接著做|接着做|往下做|動手|动手|開始做|开始做|続け|進めて|계속|진행할|\b(proceed|continue|go ahead|carry on|go on|seguir|continuar|fortfahren|weitermachen|continuer|poursuivre)\b/iu
+// 最常需要先問過才做的動作：標題和問句常常一個寫英文、一個寫中文
+const SAME_ACTION: readonly RegExp[] = [
+  /commit|提交|コミット|커밋/iu,
+  /push|推(?![薦荐測测論论理])|プッシュ|푸시/iu,
+  /deploy|部署|佈署|上線|上线|デプロイ|배포|desplieg|déploie/iu,
+  /merge|合併|合并|マージ|병합/iu,
+  /release|publish|發版|发版|發布|发布|發佈|リリース|릴리스/iu,
+  /delete|remove|刪|删|削除|삭제/iu,
+]
+// 不算詞的字：助詞、代名詞（含這些字的兩字組不拿來比）
+const STOP_HAN = '的了嗎吗呢吧啊要我你您把和與与是在有到也都就還还不這这那個个一'
+const STOP_WORDS = new Set(
+  'the and for with this that you your from into are was were will can not all any its our has have had but una uno los las del por con que para der die das und mit für von den dem ein eine les des une pour avec dans sur est'.split(' '),
+)
+// 一段文字裡拿來比對的詞：拉丁字母的字（3 個字母以上，wt-1 這種連字號的整個算一個、拆開的也算）、
+// 漢字／片假名／韓文的相鄰兩字組（中日韓文沒有空格，不斷詞，用兩字組代替）
+function keywords(text: string): { words: string[]; grams: Set<string> } {
+  const lower = text.toLowerCase()
+  const words: string[] = []
+  for (const m of lower.matchAll(/[\p{Script=Latin}\p{N}]+(?:[-_.][\p{Script=Latin}\p{N}]+)*/gu)) {
+    for (const w of new Set([m[0], ...m[0].split(/[-_.]/)])) if (w.length >= 3 && !STOP_WORDS.has(w)) words.push(w)
+  }
+  const grams = new Set<string>()
+  for (const m of lower.matchAll(/[\p{Script=Han}\p{Script=Katakana}\p{Script=Hangul}ー]+/gu)) {
+    const run = [...m[0]]
+    for (let i = 0; i + 1 < run.length; i++) {
+      const a = run[i] as string
+      const b = run[i + 1] as string
+      if (!STOP_HAN.includes(a) && !STOP_HAN.includes(b)) grams.add(a + b)
+    }
+  }
+  return { words, grams }
+}
+// 同一個字：一樣，或一個是另一個的開頭（push／pushed、test／tests）；wt-1 和 wt-4 不算
+const sameWord = (a: string, b: string): boolean => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)))
+function questionHolds(answer: string, title: string): boolean {
+  const paras = answer.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(p => p.length > 0)
+  const q = paras[paras.length - 1] ?? ''
+  if (UNFINISHED_RE.some(re => re.test(q)) || PROCEED_RE.test(q)) return true
+  if (SAME_ACTION.some(re => re.test(q) && re.test(title))) return true
+  const inQ = keywords(q)
+  const inTitle = keywords(title)
+  if (inTitle.words.length === 0 && inTitle.grams.size === 0) return true
+  return inTitle.words.some(w => inQ.words.some(v => sameWord(w, v))) || [...inTitle.grams].some(g => inQ.grams.has(g))
+}
+
 // 主對話有工具被拒絕：記下哪個、什麼時候（結算時比對進行中那步的開始時間）
 async function noteBlocked($: EngineInterface, tool: string, id?: string): Promise<void> {
   const at = await $.clock.now()
@@ -1945,7 +2006,9 @@ function toolSpec(isDeferred: boolean): ToolSpec {
         + 'If you finished it another way after a blocked call, mark it completed yourself. '
         + 'Write titles in the language you reply in: the user reads them. '
         // 面板只認得以問號結尾的回覆（見 endsWithQuestion）：要使用者回答或給東西時，請模型把最後一段寫成問句
-        + 'If you need the user to answer, decide or send something, end the reply with that as a question (? or ？): the panel then shows "waiting for your reply".',
+        + 'If you need the user to answer, decide or send something, end the reply with that as a question (? or ？): the panel then shows "waiting for your reply". '
+        // 問句結尾時，進行中那步只在問句跟它有關時才留著（見 questionHolds）：請模型在問句裡點名那一步
+        + 'The in-progress task then stays open only if that question names it (a word of its title), asks to go on, or says work is left; a question about anything else completes it as usual.',
       isDeferred,
       inputSchema: {
         type: 'object',

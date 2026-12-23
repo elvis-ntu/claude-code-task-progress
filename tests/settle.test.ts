@@ -179,16 +179,22 @@ test('a reply that ends on a question shows waiting for your reply', { options: 
   expect(await list($)).not.toContain('Waiting for your reply')
 })
 
-// 問句結尾：進行中那步多半正卡在等使用者（「要我提交嗎？」），不補完成、不寫全部完成
+// 問句結尾、問的就是進行中那步（「要我提交嗎？」）：它正卡在等使用者，不補完成、不寫全部完成
 // （0.2.27 把它打勾，面板寫「全部完成 3/3」旁邊卻掛著「等待你回應」，提交根本還沒做）
-test('a question-ending reply leaves the in-progress step in progress, not done', { options: { language: 'en' } }, async ($: any, on: any) => {
+// 問的是別的事時照樣打勾（0.2.34 起），見 asked.test.ts
+test('a question-ending reply about the in-progress step leaves it in progress, not done', { options: { language: 'en' } }, async ($: any, on: any) => {
   engine(on)
-  await startStep($)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.tool.call({
+    tool: 'mcp__task-progress__set_tasks',
+    tasks: [{ title: 'run tests, bump, commit', status: 'in_progress', total: 1, done: 0 }],
+  } as never)
   await $.turn.complete({ turnId: 't1', answer: 'Tests pass.\n\nShall I commit and push?', durationMs: 10, isAborted: false, reason: 'answer' })
   const text = await list($)
   expect(text).toContain('Waiting for your reply')
-  expect(text).toContain('● step one')
-  expect(text).not.toContain('✓ step one')
+  expect(text).toContain('● run tests, bump, commit')
+  expect(text).not.toContain('✓ run tests, bump, commit')
   expect(text).not.toContain('All done')
 })
 
