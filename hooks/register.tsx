@@ -477,8 +477,9 @@ function toLang(v: unknown): Lang | null {
   // 簡體：明說簡體，或只說「中文／Chinese／zh」沒說繁體
   if (/简|簡|simplified|^zh([-_.]|$)|^chinese$|^中文$/i.test(s)) return 'zh-CN'
   // 語言設定可能是語言名（日本語、Deutsch…）或 locale（ja_JP.UTF-8、de-DE…）
-  if (/^ja([-_.]|$)|japanese|日本語/i.test(s)) return 'ja'
-  if (/^ko([-_.]|$)|korean|한국어/i.test(s)) return 'ko'
+  // jp / kr 是國碼，不是語言碼，但很多人用它們指日文、韓文（2026-12-23 Elvis：「韓國是 KR，日本是 JP」）
+  if (/^(ja|jp)([-_.]|$)|japanese|日本語/i.test(s)) return 'ja'
+  if (/^(ko|kr)([-_.]|$)|korean|한국어/i.test(s)) return 'ko'
   if (/^es([-_.]|$)|spanish|español|espanol/i.test(s)) return 'es'
   if (/^de([-_.]|$)|german|deutsch/i.test(s)) return 'de'
   if (/^fr([-_.]|$)|french|français|francais/i.test(s)) return 'fr'
@@ -486,10 +487,17 @@ function toLang(v: unknown): Lang | null {
   return null
 }
 
-// 決定介面語言：外掛設定 language（en / zh-TW）優先；auto 時依序看
+// language 選項寫 jp / kr 就是日文、韓文；ja / ko 照舊可用。程式裡面一律用 ja / ko。
+// 引擎只放行 plugin.json options 列出的值（其他的一律當成預設 auto），所以四個都要列在那裡，大寫 JP / KR 進不來
+const LANG_ALIAS: Record<string, Lang> = { jp: 'ja', kr: 'ko' }
+
+// 決定介面語言：外掛設定 language（en / zh-TW / jp…）優先；auto 時依序看
 // Claude Code 自己的語言設定、環境變數 LC_ALL / LC_MESSAGES / LANG、系統 locale；都沒有就用英文
 async function resolveLang($: EngineInterface, pref: unknown): Promise<Lang> {
-  if (typeof pref === 'string' && Object.prototype.hasOwnProperty.call(STR, pref)) return pref as Lang
+  if (typeof pref === 'string') {
+    const p = LANG_ALIAS[pref] ?? pref
+    if (Object.prototype.hasOwnProperty.call(STR, p)) return p as Lang
+  }
   try {
     const row = (await $.config.list()).find(r => r.key === 'language' || r.key === 'responseLanguage')
     if (typeof row?.value === 'string' && row.value.trim() !== '') return toLang(row.value) ?? 'en'
@@ -1876,7 +1884,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
 }
 
 type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean; cleanOld: boolean; collapsedLine: boolean }
-// language 選項（auto / en / zh-TW / zh-CN / ja / ko / es / de / fr）不在 Style 裡：它由 resolveLang 處理
+// language 選項（auto / en / zh-TW / zh-CN / jp / kr / es / de / fr，ja / ko 也收）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
   return typeof v === 'string' && allowed.includes(v) ? v : fallback
