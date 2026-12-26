@@ -9,6 +9,8 @@ langs = sys.argv[3:] or list(meta)
 # the folder for Japanese is docs/jp and for Korean docs/kr; inside the scripts they stay ja and ko,
 # which is what fonts and the page's lang attribute need
 FOLDER = {'ja': 'jp', 'ko': 'kr'}
+# PICTURES=states,bars makes only those (see build.mjs)
+PICTURES = [n for n in os.environ.get('PICTURES', '').split(',') if n]
 MAXW = 1640  # twice the width GitHub shows a README picture at
 
 
@@ -65,5 +67,6 @@ def hero(lang):
 
 for lang in langs:
     os.makedirs(os.path.join(docs, FOLDER.get(lang, lang)), exist_ok=True)
-    made = [hero(lang)] + [still(lang, n) for n in ('desktop', 'bars', 'bars-desktop', 'themes', 'states', 'layouts')]
+    made = [hero(lang) if n == 'hero' else still(lang, n)
+            for n in ('hero', 'desktop', 'bars', 'bars-desktop', 'themes', 'states', 'layouts') if not PICTURES or n in PICTURES]
     print(FOLDER.get(lang, lang), ' '.join(f'{os.path.basename(p)}={os.path.getsize(p) // 1024}KB' for p in made))

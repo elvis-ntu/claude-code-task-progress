@@ -60,14 +60,19 @@ esac
 [ "$new" != "$old" ] || die "the new version equals the current one ($old)"
 step "Version $old → $new"
 
-# README 的更新說明慣例寫「(since X)」「（X 起）」：沒寫只提醒，不擋
-for f in README.md README.zh-TW.md; do
-  [ -f "$f" ] && ! grep -q "$new" "$f" && printf '  ⚠ %s does not mention %s yet\n' "$f" "$new"
+# 更新說明（README 最上面連過去的那份）要先寫好這一版改了什麼，沒寫就不發：README 寫著最新版號，點進去卻找不到
+for f in docs/release-notes.md docs/release-notes.zh-TW.md; do
+  grep -qE "^## ${new//./\\.}( |\$)" "$f" || die "$f has no \"## $new\" section: write what changed there first"
 done
 
 # sed -i 在 macOS 和 Git Bash 寫法不同：寫到暫存檔再搬回來
 sed "s/\"version\":[[:space:]]*\"$old\"/\"version\": \"$new\"/" "$MANIFEST" > "$MANIFEST.tmp" && mv "$MANIFEST.tmp" "$MANIFEST"
 grep -q "\"version\": \"$new\"" "$MANIFEST" || die "could not write the version into $MANIFEST"
+# 每種語言的 README 最上面寫著目前最新版號（<!-- version -->X<!-- /version -->），一起換掉
+for f in README*.md; do
+  sed "s|<!-- version -->[^<]*<!-- /version -->|<!-- version -->$new<!-- /version -->|" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  grep -q "<!-- version -->$new<!-- /version -->" "$f" || die "could not write the version into $f"
+done
 
 # ---- 4. 提交並推上 GitHub
 step "Committing and pushing"

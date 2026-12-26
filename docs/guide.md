@@ -2,7 +2,7 @@
 
 **English** | [繁體中文](guide.zh-TW.md) · [Back to the README](../README.md)
 
-Everything in detail: installing and updating, how progress is counted, every option, token cost, privacy, and troubleshooting. For the short version, see the [README](../README.md).
+Everything in detail: installing and updating, how progress is counted, every option, token cost, privacy, and troubleshooting. For the short version, see the [README](../README.md); for what changed in each version, see the [release notes](release-notes.md).
 
 ## Install
 
@@ -56,7 +56,7 @@ Then run `/reload-plugins` or start a new session.
 > scripts/release.sh -m "what changed"          # 0.2.28 → 0.2.29; also: minor, major, or an exact version
 > ```
 >
-> It releases only from `main` and only when this copy is not behind GitHub; runs the tests and `claude plugin validate` and stops on any failure; bumps the version; commits and pushes; waits until GitHub serves the new version; then updates this computer and checks it took. All that is left is `/reload-plugins` in each open session (after the reload the old version folders are removed by themselves); other computers show the pinned line above and catch up with `/task-progress update`.
+> First write what changed under a `## <new version>` heading in `docs/release-notes.md` and `docs/release-notes.zh-TW.md`; without it the script stops. It writes the new version at the top of every README by itself. It releases only from `main` and only when this copy is not behind GitHub; runs the tests and `claude plugin validate` and stops on any failure; bumps the version; commits and pushes; waits until GitHub serves the new version; then updates this computer and checks it took. All that is left is `/reload-plugins` in each open session (after the reload the old version folders are removed by themselves); other computers show the pinned line above and catch up with `/task-progress update`.
 
 ## Usage
 
@@ -123,6 +123,7 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - while the panel is hidden, a yellow line under the prompt shows the job is still running. Hiding the panel (ctrl+x ctrl+a, or the `[-]` mark) leaves only Claude Code's own grey line, "▸ plugin panel hidden · ctrl+x ctrl+a or click to show". That line belongs to Claude Code: a plugin can change neither its text nor its color, and it says nothing about whether Claude is still working. Now, while the panel is hidden in the terminal, the plugin adds one yellow line to the top of the status line under the prompt: "▸ Task progress 2/5  40%", then a block that moves left and right while Claude is working (or waiting on background work), the current task and the elapsed time. While Claude waits for you it shows the amber "⏸ Waiting for your reply" instead and nothing moves; when the reply has ended it says all done, or how many tasks are not finished. Your own status line stays below it, and the line goes away when the panel is shown again. Turn it off with the `collapsedLine` option (since 0.2.35).
 > - you can now see what is running in the background. A command or agent that Claude starts in the background keeps going after the reply ends; it is not a step of its own, so the panel only said "Waiting: 1 shell" and the step it belongs to sat at 0/45 until everything was done. Now each background job gets a row (up to 3) that says what it is for, how many items it has done, how long it has run and a rough time left: "Background: Draw 45 pictures  27%  12/45 · 5m44s elapsed · ~15m left". The count comes from the command's own output: a line that starts with done/total, or one whose total is the step's total; in the second case the step moves along too. When the output has no such count, the row shows its latest line and no percentage, because nobody can tell how much is left. The tool description asks Claude to make long background commands print the count and to describe them in your language. The output is read every 3 seconds on your computer, shown in the panel, and never sent anywhere or given to the model; turn it off with the new `backgroundOutput` option (since 0.2.37).
 > - a reply that ends while its background work is still running no longer gets the green "✔ Done" badge. Before, the closing line could read "✔ Done  Baked for 7m 41s · 1 shell still running" while the panel below was still waiting for that shell. Now the badge is blue and names the work: "◐ Still working: Draw 45 pictures (background)". There is nothing for you to do; Claude carries on when the work reports back. It follows the same rule as the panel: only background shells and agents launched since the step in progress began count (with no tasks, those launched during that reply), so a dev server left running from earlier does not. A question, a blocked call or an interruption still shows its own badge first. Background commands run with PowerShell are now tracked too; before, only Bash was, so on Windows the panel did not wait for them (since 0.2.37).
+> - "not finished" now appears only when the reply says so about that step, and says whose turn it is. Before, any "not yet" in the reply's last paragraph left the step in progress open: a release was done and checked, the reply closed with "I have not yet seen the new badge on a real terminal", and the step read "not done — the reply says work is left". Now that sentence has to be about the step (a shared word, or the same action in another language), or say plainly that work is left ("two are left", "not done yet"); when it is about a step not started yet, the finished one is ticked and the later one stays. The wording changed too, since "not finished" did not tell you whether to wait: Claude has stopped and will not go on by itself, so the badge reads "⚠ Not finished, waiting for you", and the step says to reply "continue", or that a refused call is your decision. This is read from the wording, so a sentence about the step that shares no word with its title can still be missed (since 0.2.38).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -251,8 +252,18 @@ The `candy` style has its own icons: pending ⏸, in progress ⚡, done 💎, un
 
 | Value | Look |
 |---|---|
-| `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, orange "⚠ Not finished" when a call was blocked or the reply says work is left, blue "◐ Still working: … (background)" when background work it launched is still running, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
+| `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, orange "⚠ Not finished, waiting for you" when a call was blocked or the reply says work is left, blue "◐ Still working: … (background)" when background work it launched is still running, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
 | `off` | Leave the line alone |
+
+Whether to wait or to reply:
+
+| Badge | Is Claude still working? | What you do |
+|---|---|---|
+| ✔ Done | No, it is finished | Nothing |
+| ◐ Still working: … (background) | Yes, and it carries on by itself | Nothing, or wait |
+| ⏸ Waiting for your reply | No, it asked you something | Answer |
+| ⚠ Not finished, waiting for you | No, it has stopped | Reply "continue", or decide about the refused call |
+| ✖ Stopped | No, it was interrupted or hit an error | Reply to go on |
 
 ### How far background commands are `backgroundOutput`
 
@@ -419,5 +430,5 @@ scripts/release.sh                # one-command release (tests, bump, push, chec
 scripts/screenshots/              # makes the README pictures from what the plugin itself draws (node scripts/screenshots/build.mjs)
 skills/track-progress/SKILL.md    # tells Claude to report with set_tasks
 types/index.d.ts                  # state type declarations
-docs/                             # this guide, and the README pictures (one folder per language)
+docs/                             # this guide, the release notes, and the README pictures (one folder per language)
 ```

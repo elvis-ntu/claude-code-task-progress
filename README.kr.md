@@ -7,11 +7,13 @@
 작업마다 실시간 진행률 바와 실제 퍼센트, 걸린 시간을<br>
 프롬프트 바로 위에 보여 줍니다. 무료 오픈 소스입니다.
 
-[![버전](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=%EB%B2%84%EC%A0%84&color=5b6cff)](docs/guide.md#update)
+[![버전](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=%EB%B2%84%EC%A0%84&color=5b6cff)](docs/release-notes.md)
 [![라이선스: MIT](https://img.shields.io/badge/%EB%9D%BC%EC%9D%B4%EC%84%A0%EC%8A%A4-MIT-22c55e)](LICENSE)
 [![가격: 무료](https://img.shields.io/badge/%EA%B0%80%EA%B2%A9-%EB%AC%B4%EB%A3%8C-22c55e)](#설치)
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#설치)
 [![8개 언어](https://img.shields.io/badge/%EC%96%B8%EC%96%B4-8%EA%B0%9C-8a5cf6)](#내-언어로-표시)
+
+**최신 버전: <!-- version -->0.2.38<!-- /version -->** · [릴리스 노트: 버전별 변경 사항(영어)](docs/release-notes.md)
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.jp.md) · **한국어**
 
@@ -36,7 +38,7 @@ Claude Code에서 오래 걸리는 작업을 돌리면 추측만 하게 됩니�
 | 📊 **작업마다 진행률 바 하나** | Claude가 계획한 단계마다 진행률 바가 하나씩 생기고, 헤더에는 전체 진행 상황과 퍼센트가 표시됩니다. |
 | 🎯 **추측 없는 실제 숫자** | 퍼센트는 Claude가 실제로 보고한 값입니다. 파일 12개 중 7개를 끝냈다면 58%입니다. 개수가 없는 단계는 `—`로 표시하며, 숫자를 지어내지 않습니다. |
 | ⏱️ **한눈에 보는 시간 정보** | 작업마다 걸린 시간을 초 단위로 보여 줍니다. 남은 시간은 완료된 작업을 바탕으로 추정한 값이며, 참고용입니다. |
-| 🚦 **누구 차례인지 항상 분명하게** | 모두 끝났을 때, Claude가 답변을 기다릴 때, 작업이 남은 채 응답이 끝났을 때 각각 알아보기 쉬운 배지가 표시됩니다. |
+| 🚦 **누구 차례인지 항상 분명하게** | 기다리면 되는지 답해야 하는지 배지로 알 수 있습니다: 완료, 백그라운드에서 계속 작업 중, 답변 대기, 미완료 상태로 멈춤. |
 | 🎨 **원하는 대로 꾸미기** | 바 스타일 10종, 색상 테마 5종, 아이콘 세트 5종, 레이아웃 3종. |
 | 🌏 **내 언어로 표시** | 한국어, English, 繁體中文, 简体中文, 日本語, Español, Deutsch, Français 중에서 자동으로 선택됩니다. |
 | 🖥️ **Claude Code를 쓰는 곳 어디서나** | 터미널, VS Code, 데스크톱 앱의 Code 탭. |
@@ -48,15 +50,20 @@ Claude Code에서 오래 걸리는 작업을 돌리면 추측만 하게 됩니�
 패널은 작업 상태에 따라 달라집니다. 한 번만 보면 계속 기다릴지, 질문에 답할지, 남은 작업을 이어받을지 바로 알 수 있습니다.
 
 <div align="center">
-<img src="docs/kr/states.webp" width="820" alt="패널의 네 가지 상태: Claude가 작업 중일 때, Claude가 답변을 기다릴 때, 모두 끝났을 때, 작업이 남은 채 응답이 끝났을 때">
+<img src="docs/kr/states.webp" width="820" alt="패널의 여섯 가지 상태: Claude가 작업 중일 때, 백그라운드에서 계속 작업 중일 때, Claude가 답변을 기다릴 때, 모두 끝났을 때, 미완료 상태로 멈췄을 때, 차단되어 결정을 기다릴 때">
 </div>
 
-- **Claude가 작업 중일 때**는 움직이는 하이라이트와 계속 올라가는 시간으로 동작 중임을 알 수 있고, 지금까지 사용한 도구 횟수도 함께 표시됩니다.
-- **Claude가 답변을 기다릴 때**는 타이머 대신 호박색 "답변을 기다리는 중" 배지가 표시됩니다.
-- **모두 끝났을 때**는 헤더가 초록색 "모두 완료" 배지로 바뀌고 총 소요 시간이 함께 표시됩니다.
-- **작업이 남은 채 응답이 끝났을 때**는 끝난 것처럼 보여 주지 않고, 남은 작업이 있다고 알려 줍니다.
+Claude가 작업 중일 때는 움직이는 하이라이트와 계속 올라가는 시간으로 동작 중임을 알 수 있습니다. 응답이 끝난 뒤에는 기다리면 되는지 답해야 하는지 배지로 알 수 있습니다.
 
-터미널에서 각 응답을 마무리하는 줄에도 같은 색의 배지가 붙으므로, 일반 대화 응답도 어떻게 끝났는지 알 수 있습니다.
+| 배지 | Claude가 아직 작업 중인가요? | 할 일 |
+|---|---|---|
+| 🟢 **✔ 완료** | 아니요, 끝났습니다 | 없음 |
+| 🔵 **◐ 작업 중: … (백그라운드)** | 예, 알아서 계속합니다 | 없음(기다리면 됩니다) |
+| 🟡 **⏸ 답변을 기다리는 중** | 아니요, 질문을 했습니다 | 질문에 답하기 |
+| 🟠 **⚠ 미완료, 답변 대기 중** | 아니요, 멈췄습니다 | "계속"이라고 답하거나 차단된 작업을 결정하기 |
+| 🔴 **✖ 중단됨** | 아니요, 중단되었거나 오류가 났습니다 | 이어서 하려면 답하기 |
+
+터미널에서는 각 응답을 마무리하는 줄에 이 배지가 붙으므로, 일반 대화 응답도 어떻게 끝났는지 알 수 있습니다. 백그라운드에서 작업이 계속되는 동안에는 무슨 작업인지, 얼마나 진행됐는지(12/45), 얼마나 걸렸는지도 패널에 표시됩니다.
 
 ## 원하는 대로 꾸미기
 
@@ -175,7 +182,7 @@ claude plugin marketplace update claude-code-task-progress
 claude plugin update task-progress
 ```
 
-그런 다음 `/reload-plugins`를 실행하거나 새 세션을 시작하세요. 자세한 내용은 [가이드(영어)](docs/guide.md#update)를 참고하세요.
+그런 다음 `/reload-plugins`를 실행하거나 새 세션을 시작하세요. 자세한 내용은 [가이드(영어)](docs/guide.md#update)를, 버전별 변경 사항은 [릴리스 노트(영어)](docs/release-notes.md)를 참고하세요.
 
 </details>
 

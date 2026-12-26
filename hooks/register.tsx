@@ -120,7 +120,8 @@ type Strings = {
   turnDone: string
   /** 每輪結束行前的徽章：被中斷、出錯或拒答 */
   turnStopped: string
-  /** 每輪結束行前的徽章：正常答完，但有工具被擋下、或回覆說還有沒做完的 */
+  /** 每輪結束行前的徽章：正常答完，但有工具被擋下、或回覆說還有沒做完的。Claude 已經停下來，要使用者回覆才會動：
+   * 要寫出輪到誰，只寫「沒做完」看不出該等還是該回（2026-12-26 Elvis） */
   turnUnfinished: string
   /** 每輪結束行前的徽章：回覆答完了，但這件工作發出去的背景 shell／代理還在跑（what 是它在做什麼，不知道時是空字串） */
   turnBackground: (what: string) => string
@@ -148,7 +149,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `Task progress ${d}/${n}`,
     allDone: 'All done',
     doneSummary: (n, t) => `${n} task${n === 1 ? '' : 's'} · took ${t}`,
-    notFinished: n => `⚠ ${n} not finished`,
+    notFinished: n => `⚠ ${n} not finished, waiting for you`,
     working: 'Working',
     waitingBg: (sh, ag) =>
       `Waiting: ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agent${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
@@ -160,14 +161,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `took ${t}`,
     unsettled: 'not settled',
     skipped: 'skipped (not needed)',
-    unfinishedBlocked: 'blocked — not done',
-    unfinishedSaid: 'not done — the reply says work is left',
+    unfinishedBlocked: 'blocked — not done, your call',
+    unfinishedSaid: 'not done — reply "continue" to go on',
     lumped: 'done with the one above',
     running: (tool, t) => `running ${tool} ${t}`,
     waitingUser: '⏸ Waiting for your reply',
     turnDone: '✔ Done',
     turnStopped: '✖ Stopped',
-    turnUnfinished: '⚠ Not finished',
+    turnUnfinished: '⚠ Not finished, waiting for you',
     turnBackground: w => (w === '' ? '◐ Running in background' : `◐ Still working: ${w} (background)`),
     bgJob: w => `Background: ${w}`,
     bgLatest: l => `latest output: ${l}`,
@@ -192,7 +193,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `任務進度 ${d}/${n}`,
     allDone: '全部完成',
     doneSummary: (n, t) => `${n} 項 · 共用 ${t}`,
-    notFinished: n => `⚠ 還有 ${n} 項沒做完`,
+    notFinished: n => `⚠ 還有 ${n} 項沒做完，等你回覆`,
     working: '處理中',
     waitingBg: (sh, ag) => `等背景 ${[sh ? `${sh} 個 shell` : '', ag ? `${ag} 個代理` : ''].filter(Boolean).join('、')}`,
     hiddenEarlier: n => `… 前面還有 ${n} 個較早的任務`,
@@ -203,14 +204,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `用 ${t}`,
     unsettled: '未結算',
     skipped: '略過（用不到）',
-    unfinishedBlocked: '被擋下，沒做完',
-    unfinishedSaid: '沒做完（回覆說還有剩）',
+    unfinishedBlocked: '被擋下，沒做完，等你決定',
+    unfinishedSaid: '沒做完，回「繼續」就接著做',
     lumped: '和上一項一起完成',
     running: (tool, t) => `正在跑 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回應',
     turnDone: '✔ 完成',
     turnStopped: '✖ 中斷',
-    turnUnfinished: '⚠ 沒做完',
+    turnUnfinished: '⚠ 沒做完，等你回覆',
     turnBackground: w => (w === '' ? '◐ 背景還在跑' : `◐ 還在做：${w}（背景）`),
     bgJob: w => `背景：${w}`,
     bgLatest: l => `最新輸出：${l}`,
@@ -235,7 +236,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `任务进度 ${d}/${n}`,
     allDone: '全部完成',
     doneSummary: (n, t) => `${n} 项 · 共用时 ${t}`,
-    notFinished: n => `⚠ 还有 ${n} 项未完成`,
+    notFinished: n => `⚠ 还有 ${n} 项未完成，等你回复`,
     working: '处理中',
     waitingBg: (sh, ag) => `等待后台 ${[sh ? `${sh} 个 shell` : '', ag ? `${ag} 个代理` : ''].filter(Boolean).join('、')}`,
     hiddenEarlier: n => `… 前面还有 ${n} 个较早的任务`,
@@ -246,14 +247,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `用时 ${t}`,
     unsettled: '未结算',
     skipped: '跳过（用不到）',
-    unfinishedBlocked: '被拦下，没做完',
-    unfinishedSaid: '没做完（回复说还有剩）',
+    unfinishedBlocked: '被拦下，没做完，等你决定',
+    unfinishedSaid: '没做完，回“继续”就接着做',
     lumped: '与上一项一起完成',
     running: (tool, t) => `正在运行 ${tool} ${t}`,
     waitingUser: '⏸ 等待你回复',
     turnDone: '✔ 完成',
     turnStopped: '✖ 中断',
-    turnUnfinished: '⚠ 没做完',
+    turnUnfinished: '⚠ 没做完，等你回复',
     turnBackground: w => (w === '' ? '◐ 后台还在跑' : `◐ 还在做：${w}（后台）`),
     bgJob: w => `后台：${w}`,
     bgLatest: l => `最新输出：${l}`,
@@ -278,7 +279,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `タスク進捗 ${d}/${n}`,
     allDone: 'すべて完了',
     doneSummary: (n, t) => `${n} 件 · 所要 ${t}`,
-    notFinished: n => `⚠ ${n} 件が未完了`,
+    notFinished: n => `⚠ ${n} 件が未完了、あなたの返答待ち`,
     working: '処理中',
     waitingBg: (sh, ag) => `バックグラウンド待ち ${[sh ? `シェル ${sh}` : '', ag ? `エージェント ${ag}` : ''].filter(Boolean).join('、')}`,
     hiddenEarlier: n => `… 以前のタスク ${n} 件を非表示`,
@@ -289,14 +290,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `所要 ${t}`,
     unsettled: '未確定',
     skipped: 'スキップ（不要）',
-    unfinishedBlocked: 'ブロックされ未完了',
-    unfinishedSaid: '未完了（返答に残りあり）',
+    unfinishedBlocked: 'ブロックされ未完了、判断待ち',
+    unfinishedSaid: '未完了、「続けて」と返すと再開',
     lumped: '上と一緒に完了',
     running: (tool, t) => `${tool} を実行中 ${t}`,
     waitingUser: '⏸ あなたの返答待ち',
     turnDone: '✔ 完了',
     turnStopped: '✖ 中断',
-    turnUnfinished: '⚠ 未完了',
+    turnUnfinished: '⚠ 未完了、あなたの返答待ち',
     turnBackground: w => (w === '' ? '◐ バックグラウンド実行中' : `◐ 作業中：${w}（裏で実行）`),
     bgJob: w => `裏で実行中：${w}`,
     bgLatest: l => `最新の出力：${l}`,
@@ -321,7 +322,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `작업 진행 ${d}/${n}`,
     allDone: '모두 완료',
     doneSummary: (n, t) => `${n}개 · ${t} 소요`,
-    notFinished: n => `⚠ ${n}개 미완료`,
+    notFinished: n => `⚠ ${n}개 미완료, 답변 대기 중`,
     working: '처리 중',
     waitingBg: (sh, ag) => `백그라운드 대기: ${[sh ? `셸 ${sh}개` : '', ag ? `에이전트 ${ag}개` : ''].filter(Boolean).join(', ')}`,
     hiddenEarlier: n => `… 이전 작업 ${n}개 숨김`,
@@ -332,14 +333,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `${t} 소요`,
     unsettled: '미확정',
     skipped: '건너뜀(불필요)',
-    unfinishedBlocked: '차단됨 — 미완료',
-    unfinishedSaid: '미완료(답변에 남은 작업)',
+    unfinishedBlocked: '차단됨 — 미완료, 결정해 주세요',
+    unfinishedSaid: '미완료, "계속"이라고 답하면 이어서 진행',
     lumped: '위 항목과 함께 완료',
     running: (tool, t) => `${tool} 실행 중 ${t}`,
     waitingUser: '⏸ 답변을 기다리는 중',
     turnDone: '✔ 완료',
     turnStopped: '✖ 중단됨',
-    turnUnfinished: '⚠ 미완료',
+    turnUnfinished: '⚠ 미완료, 답변 대기 중',
     turnBackground: w => (w === '' ? '◐ 백그라운드 실행 중' : `◐ 작업 중: ${w} (백그라운드)`),
     bgJob: w => `백그라운드: ${w}`,
     bgLatest: l => `최근 출력: ${l}`,
@@ -364,7 +365,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `Progreso de tareas ${d}/${n}`,
     allDone: 'Todo listo',
     doneSummary: (n, t) => `${n} tarea${n === 1 ? '' : 's'} · ${t} en total`,
-    notFinished: n => `⚠ ${n} sin terminar`,
+    notFinished: n => `⚠ ${n} sin terminar, te toca a ti`,
     working: 'Trabajando',
     waitingBg: (sh, ag) =>
       `Esperando: ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agente${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
@@ -376,14 +377,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `tardó ${t}`,
     unsettled: 'sin cerrar',
     skipped: 'omitida (no hizo falta)',
-    unfinishedBlocked: 'bloqueada — sin terminar',
-    unfinishedSaid: 'sin terminar (la respuesta dice que falta)',
+    unfinishedBlocked: 'bloqueada — sin terminar, tú decides',
+    unfinishedSaid: 'sin terminar — responde «continúa» para seguir',
     lumped: 'hecha junto con la anterior',
     running: (tool, t) => `ejecutando ${tool} ${t}`,
     waitingUser: '⏸ Esperando tu respuesta',
     turnDone: '✔ Listo',
     turnStopped: '✖ Detenido',
-    turnUnfinished: '⚠ Sin terminar',
+    turnUnfinished: '⚠ Sin terminar, te toca a ti',
     turnBackground: w => (w === '' ? '◐ En segundo plano' : `◐ Sigue en marcha: ${w} (segundo plano)`),
     bgJob: w => `Segundo plano: ${w}`,
     bgLatest: l => `última salida: ${l}`,
@@ -408,7 +409,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `Aufgabenfortschritt ${d}/${n}`,
     allDone: 'Alles erledigt',
     doneSummary: (n, t) => `${n} Aufgabe${n === 1 ? '' : 'n'} · Dauer ${t}`,
-    notFinished: n => `⚠ ${n} nicht fertig`,
+    notFinished: n => `⚠ ${n} nicht fertig, wartet auf dich`,
     working: 'Arbeitet',
     waitingBg: (sh, ag) =>
       `Warte auf: ${[sh ? `${sh} Shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} Agent${ag === 1 ? '' : 'en'}` : ''].filter(Boolean).join(', ')}`,
@@ -420,14 +421,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `Dauer ${t}`,
     unsettled: 'nicht abgeschlossen',
     skipped: 'übersprungen (nicht nötig)',
-    unfinishedBlocked: 'blockiert — nicht fertig',
-    unfinishedSaid: 'nicht fertig (laut Antwort fehlt noch etwas)',
+    unfinishedBlocked: 'blockiert — nicht fertig, du entscheidest',
+    unfinishedSaid: 'nicht fertig — mit „weiter“ antworten',
     lumped: 'zusammen mit der vorigen erledigt',
     running: (tool, t) => `${tool} läuft seit ${t}`,
     waitingUser: '⏸ Wartet auf deine Antwort',
     turnDone: '✔ Fertig',
     turnStopped: '✖ Abgebrochen',
-    turnUnfinished: '⚠ Nicht fertig',
+    turnUnfinished: '⚠ Nicht fertig, wartet auf dich',
     turnBackground: w => (w === '' ? '◐ Läuft im Hintergrund' : `◐ Läuft noch: ${w} (Hintergrund)`),
     bgJob: w => `Hintergrund: ${w}`,
     bgLatest: l => `letzte Ausgabe: ${l}`,
@@ -452,7 +453,7 @@ const STR: Record<Lang, Strings> = {
     panelTitle: (d, n) => `Progression des tâches ${d}/${n}`,
     allDone: 'Tout est terminé',
     doneSummary: (n, t) => `${n} tâche${n === 1 ? '' : 's'} · durée ${t}`,
-    notFinished: n => `⚠ ${n} non terminée${n === 1 ? '' : 's'}`,
+    notFinished: n => `⚠ ${n} non terminée${n === 1 ? '' : 's'}, à toi de répondre`,
     working: 'En cours',
     waitingBg: (sh, ag) =>
       `En attente : ${[sh ? `${sh} shell${sh === 1 ? '' : 's'}` : '', ag ? `${ag} agent${ag === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
@@ -464,14 +465,14 @@ const STR: Record<Lang, Strings> = {
     took: t => `durée ${t}`,
     unsettled: 'non clôturée',
     skipped: 'ignorée (inutile)',
-    unfinishedBlocked: 'bloquée — pas finie',
-    unfinishedSaid: 'pas finie (la réponse dit qu’il en reste)',
+    unfinishedBlocked: 'bloquée — pas finie, à toi de décider',
+    unfinishedSaid: 'pas finie — réponds « continue » pour reprendre',
     lumped: 'terminée avec la précédente',
     running: (tool, t) => `${tool} en cours depuis ${t}`,
     waitingUser: '⏸ En attente de ta réponse',
     turnDone: '✔ Terminé',
     turnStopped: '✖ Interrompu',
-    turnUnfinished: '⚠ Pas fini',
+    turnUnfinished: '⚠ Pas fini, à toi de répondre',
     turnBackground: w => (w === '' ? '◐ En arrière-plan' : `◐ Toujours en cours : ${w} (arrière-plan)`),
     bgJob: w => `Arrière-plan : ${w}`,
     bgLatest: l => `dernière sortie : ${l}`,
@@ -1000,14 +1001,17 @@ export const register: Register = (on, options) => {
       // 正常答完、不是問句，進行中那步卻其實沒做完（2026-12-17 Elvis：「明明在等我部署，卻顯示部署完成」，
       // push 被 auto mode 擋下、回覆也寫了「剩下 push 到 main，接著部署」，面板照樣打勾、寫全部完成）：
       // - 這步開始後有工具被擋下（權限規則、auto mode、hook 拒絕）→ blocked
-      // - 回覆最後一段說還有沒做的（剩下、還沒、not yet…）→ said
+      // - 回覆最後一段說這一步還沒做（剩下 push、還沒部署、not yet…）→ said
       // 兩種都不打勾、不寫全部完成，結束行也改成「沒做完」
       const all = await read($, tasksAtom)
       const blk = await read($, blockedAtom)
       const inProgress = all.filter(t => t.status === 'in_progress')
       const stepBlocked = blk !== null && inProgress.some(t => typeof t.startedAt !== 'number' || blk.at >= t.startedAt)
-      const why: ProgressTask['unfinished'] =
-        !answered || asked || inProgress.length === 0 ? undefined : stepBlocked ? 'blocked' : saysUnfinished(fin.answer ?? '') ? 'said' : undefined
+      const isBlocked = answered && !asked && stepBlocked
+      // 回覆說還沒做的是哪幾步（進行中的、還沒開始的都看）：只留那幾步，其他照常打勾（見 leavesOpen）
+      const saidOpen = new Set(
+        answered && !asked ? all.filter(t => t.status !== 'completed' && leavesOpen(fin.answer ?? '', t.title)).map(t => t.title) : [],
+      )
       // 沒有進行中的步驟但這輪有工具被擋、之後也沒有任何一步標完成：同樣不算做完
       const blockedAlone = answered && !asked && blk !== null && inProgress.length === 0 && !all.some(t => t.status === 'completed' && (t.doneAt ?? 0) >= blk.at)
       // Claude 已把所有任務標成完成＝它宣告整件工作做完了：不再等背景工作。
@@ -1030,11 +1034,11 @@ export const register: Register = (on, options) => {
         ? 'ask'
         : !answered
           ? 'stopped'
-          : why === 'blocked' || blockedAlone
+          : isBlocked || blockedAlone
             ? 'unfinished'
             : running.length > 0
               ? 'background'
-              : why !== undefined
+              : saidOpen.size > 0
                 ? 'unfinished'
                 : 'done'
       const durationMs = (e as { durationMs?: number }).durationMs
@@ -1064,11 +1068,11 @@ export const register: Register = (on, options) => {
             ? { ...t, interrupted: true }
             : t.status === 'in_progress' && asked && holds(t)
             ? t
-            : t.status === 'in_progress' && why !== undefined
-            ? { ...t, unfinished: why }
+            : t.status === 'in_progress' && (isBlocked || saidOpen.has(t.title))
+            ? { ...t, unfinished: isBlocked ? ('blocked' as const) : ('said' as const) }
             : t.status === 'in_progress'
             ? { ...t, status: 'completed' as const, doneAt: at, pct: undefined, done: undefined, total: undefined }
-            : t.status === 'pending' && answered && !asked && why === undefined
+            : t.status === 'pending' && answered && !asked && !isBlocked && saidOpen.size === 0
               ? { ...t, status: 'completed' as const, skipped: true, startedAt: null, doneAt: null, unsettled: undefined }
               : t.status === 'pending'
                 ? { ...t, unsettled: true }
@@ -1883,16 +1887,36 @@ const UNFINISHED_RE = [
   /pas encore|reste à|il reste|en attente|bloqué/iu,
   /\b(not yet|still (?:need|needs|have|has) to|left to do|(?<!no |nothing )remaining|(?<!nothing )(?:is|are) left|blocked|(?:was|were) denied|(?:has|have)(?:n't| not)(?: been| yet)? (?:pushed|deployed|committed|merged|released|published)|(?<!no )pending)\b/iu,
 ]
-function saysUnfinished(answer: string): boolean {
+// 明說事情還有剩（剩下…、還沒做完、left to do）：不用提到是哪一步，講的就是手上這件事。「剩下的測試都過了」不算
+const LEFT_RE = [
+  /(?<!沒有|没有|沒|没|無|无|不)(剩下|剩餘|剩余)(?!的[^，。,]*[都也])/u,
+  /(?<!沒有|没有)((還沒|还没|尚未)[^，。,.\s]{0,4}[完好]|未完成|[沒没](全部)?做[完好]|還差|还差)/u,
+  /未完了|残り/u,
+  /남은 작업/u,
+  /falta(n)? |sin terminar/iu,
+  /fehlt noch|steht noch aus|ausstehend/iu,
+  /reste à|il reste/iu,
+  /\b(left to do|(?<!nothing )(?:is|are) left|(?<!no |nothing )unfinished|not (?:yet )?(?:done|finished|complete))\b/iu,
+]
+// 回覆最後一段是不是說這一步還沒做完。0.2.37 以前只要最後一段出現「還沒」「not yet」就算，不管講的是什麼
+// （2026-12-26 Elvis 截圖：0.2.37 發佈好、也確認過了，最後一段寫「藍色徽章……我還沒在真的終端機上看過」，
+// 「確認 GitHub 和這台電腦都是 0.2.37」就被標成沒做完：「這到底是要人家等待還是不要人家等待?」）。
+// 現在一句一句看：明說還有剩（LEFT_RE）就算；只是「還沒…」「not yet…」，那一句要提到這一步才算（見 mentions）。
+// 句子開頭是代名詞（it is not yet live、它還沒…），講的是前一句的東西，連前一句一起看
+function leavesOpen(answer: string, title: string): boolean {
   const paras = answer.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(p => p.length > 0)
-  const last = paras[paras.length - 1] ?? ''
-  return UNFINISHED_RE.some(re => re.test(last))
+  const sentences = (paras[paras.length - 1] ?? '').split(/(?<=[。！？!?])|(?<=\.)(?=\s)|\r?\n/u).map(x => x.trim()).filter(x => x !== '')
+  return sentences.some((x, i) => {
+    if (LEFT_RE.some(re => re.test(x))) return true
+    if (!UNFINISHED_RE.some(re => re.test(x))) return false
+    return mentions(/^(?:(?:it|this|that|they)\b|它|這|这|那)/iu.test(x) ? `${sentences[i - 1] ?? ''} ${x}` : x, title)
+  })
 }
 
 // 問句結尾時，進行中那步是不是還卡在等使用者回答。0.2.28 起問句結尾一律不打勾，但問的常常是別的事
 // （2026-12-23 Elvis 截圖：「把 wt-1 的兩筆 commit push 到 GitHub」做完了，最後問的是 wt-4 那包要留還是丟，
 // 面板停在 0/1、0%）。只有問句那一段（最後一段）符合下面任何一項才留著，否則這步照樣算做完：
-// - 說還有沒做的（還沒、not yet…，同 saysUnfinished）
+// - 說還有沒做的（還沒、not yet…，見 UNFINISHED_RE；問句本來就在等使用者，寧可多留，不看講的是哪一步）
 // - 問要不要接著做（繼續、proceed、go ahead…）：指的就是手上這步
 // - 提到這一步：跟標題有共同的詞（「跑測試、升版、提交」↔「要我提交並推上去嗎？」），
 //   或講的是同一個動作但語言不同（標題寫 push、問句寫「推上去」）
@@ -1938,8 +1962,12 @@ function questionHolds(answer: string, title: string): boolean {
   const paras = answer.split(/\r?\n\s*\r?\n/).map(p => p.trim()).filter(p => p.length > 0)
   const q = paras[paras.length - 1] ?? ''
   if (UNFINISHED_RE.some(re => re.test(q)) || PROCEED_RE.test(q)) return true
-  if (SAME_ACTION.some(re => re.test(q) && re.test(title))) return true
-  const inQ = keywords(q)
+  return mentions(q, title)
+}
+// 一段文字有沒有提到這一步：講同一個動作（push ↔ 推上去），或跟標題有共同的詞。標題抽不出詞時判斷不了，當作有
+function mentions(text: string, title: string): boolean {
+  if (SAME_ACTION.some(re => re.test(text) && re.test(title))) return true
+  const inQ = keywords(text)
   const inTitle = keywords(title)
   if (inTitle.words.length === 0 && inTitle.grams.size === 0) return true
   return inTitle.words.some(w => inQ.words.some(v => sameWord(w, v))) || [...inTitle.grams].some(g => inQ.grams.has(g))

@@ -84,7 +84,7 @@ test('a reply whose last paragraph says work is left does not tick the step', { 
   await $.turn.complete(end('t1', SCREENSHOT_ANSWER))
   const text = await list($)
   expect(text).toContain('3/4')
-  expect(text).toContain('沒做完（回覆說還有剩）')
+  expect(text).toContain('沒做完，回「繼續」就接著做')
   expect(text).not.toContain('全部完成')
   expect(await badge($, 'm1', 10)).toContain('⚠ 沒做完')
 })
@@ -95,7 +95,7 @@ test('English: "not yet deployed" in the last paragraph leaves the step not done
   await $.turn.complete(end('t1', 'Fixed the camera.\n\nCommitted locally as 380cf90; it is not yet pushed or deployed.'))
   const text = await list($)
   expect(text).toContain('3/4')
-  expect(text).toContain('not done — the reply says work is left')
+  expect(text).toContain('not done — reply "continue" to go on')
   expect(text).not.toContain('All done')
 })
 
@@ -185,6 +185,76 @@ test('work-left words in an earlier paragraph do not count', { options: { langua
   await fourSteps($, clock)
   await $.turn.complete(end('t1', '原因：上次只剩下 push 沒做。\n\n這次已經 push 並部署好了。'))
   expect(await list($)).toContain('4/4')
+})
+
+// 2026-12-26 Elvis 截圖：0.2.37 發佈好、也確認過了，最後一段提到「我還沒在真的終端機上看過」（別的事），
+// 那一步卻標「沒做完（回覆說還有剩）」。「還沒」要講到這一步才算
+const RELEASED =
+  '0.2.37 已經推上 GitHub 的 main（提交 31f0112），這台電腦也裝好了。\n\n'
+  + '換版當下已經在背景跑的工作，是舊版記下的，仍會寫「等背景 1 個 shell」；之後新開的才會有名稱和進度。\n\n'
+  + '藍色徽章和新的背景列，我還沒在真的終端機上看過。如果顏色或對齊怪怪的，截圖給我就好。'
+const oneStep = async ($: any, clock: any, title: string, more: object[] = []) => {
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.turn.start({ turnId: 't1' })
+  await $.tool.call({ tool: 'mcp__task-progress__set_tasks', tasks: [{ title, status: 'in_progress', total: 1, done: 0 }, ...more] } as never)
+  await clock.advance(1_000)
+}
+
+test('the 0.2.37 screenshot: "haven\'t seen it on a real terminal" does not leave the finished check open', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  const clock = engine(on)
+  await oneStep($, clock, '確認 GitHub 和這台電腦都是 0.2.37')
+  await $.turn.complete(end('t1', RELEASED))
+  const text = await list($)
+  expect(text).toContain('任務進度 1/1')
+  expect(text).not.toContain('沒做完')
+  expect(await badge($, 'm1', 10)).toContain('✔ 完成')
+})
+
+for (const [title, answer] of [
+  ['fix the login bug', 'Fixed and tested.\n\nYou still need to run /reload-plugins in open windows.'],
+  ['fix the login bug', 'Fixed. I have not yet looked at the signup page.'],
+  ['跑測試', '測試都過。\n\n剩下的檔案也都檢查過了。'],
+  ['改 README', '改好了。\n\n其他電腦還沒更新，打 /task-progress update 就好。'],
+] as const) {
+  test(`"not yet" about something else completes the step: ${answer.split('\n').pop()}`, { options: { language: 'en' } }, async ($: any, on: any) => {
+    const clock = engine(on)
+    await oneStep($, clock, title)
+    await $.turn.complete(end('t1', answer))
+    expect(await list($)).toContain('1/1')
+  })
+}
+
+// 反例：講的就是這一步、或明說事情還有剩，照樣不打勾
+for (const [title, answer] of [
+  ['部署到正式站', '測試過了。\n\n正式站還沒部署。'],
+  ['deploy the site', 'The build is ready.\n\nThe site is up on staging. It is not yet live.'],
+  ['畫 45 張圖', '畫了 43 張。\n\n剩下兩張明天畫。'],
+  ['migrate the tables', 'Three of nine are in.\n\nSix are left.'],
+  ['整理資料', '整理了一半。\n\n還沒弄完。'],
+  ['測試登入流程', '改好了。\n\n登入還沒測。'],
+] as const) {
+  test(`work left on this step keeps it open: ${answer.split('\n').pop()}`, { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+    const clock = engine(on)
+    await oneStep($, clock, title)
+    await $.turn.complete(end('t1', answer))
+    const text = await list($)
+    expect(text).toContain('0/1')
+    expect(text).toContain('沒做完，回「繼續」就接著做')
+    // 寫清楚輪到誰：Claude 停下來了，等再久也不會自己動
+    expect(await badge($, 'm1', 10)).toContain('⚠ 沒做完，等你回覆')
+  })
+}
+
+// 回覆說還沒做的是後面那步：做完的這步打勾，後面那步留著、不當成用不到
+test('work left on a later step ticks the finished one and keeps the later one', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  const clock = engine(on)
+  await oneStep($, clock, '跑測試', [{ title: '部署到正式站', status: 'pending' }])
+  await $.turn.complete(end('t1', '測試都過。\n\n正式站還沒部署。'))
+  const text = await list($)
+  expect(text).toContain('任務進度 1/2')
+  expect(text).toContain('✓ 跑測試')
+  expect(text).not.toContain('略過')
+  expect(await badge($, 'm1', 10)).toContain('⚠ 沒做完，等你回覆')
 })
 
 // 被擋之後，模型自己用別的方法做完、明確標完成：照它說的

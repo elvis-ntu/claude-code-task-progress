@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.37",
+  "version": "0.2.38",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "author": { "name": "Elvis Huang", "url": "https://github.com/elvis-ntu" },
   "license": "MIT",
@@ -125,7 +125,7 @@
     "turnBadge": {
       "type": "string",
       "title": "Color the line that ends each reply",
-      "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, orange Not finished when a call was blocked or work is left, blue Still working, with what it is, when background work it launched is still running, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
+      "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, orange Not finished, waiting for you when a call was blocked or work is left, blue Still working, with what it is, when background work it launched is still running, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
       "default": "on",
       "options": [
         "on",

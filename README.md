@@ -7,11 +7,13 @@
 Live progress bars, real percentages and time spent for every task,<br>
 right above your prompt. Free and open source.
 
-[![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=5b6cff)](docs/guide.md#update)
+[![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=5b6cff)](docs/release-notes.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 [![Price: free](https://img.shields.io/badge/price-free-22c55e)](#install)
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#install)
 [![8 languages](https://img.shields.io/badge/languages-8-8a5cf6)](#speaks-your-language)
+
+**Latest version: <!-- version -->0.2.38<!-- /version -->** · [Release notes: what changed in each version](docs/release-notes.md)
 
 **English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.jp.md) · [한국어](README.kr.md)
 
@@ -36,7 +38,7 @@ A long job in Claude Code leaves you guessing. Is it stuck? How far along is it?
 | 📊 **A bar for every task** | Each step Claude plans gets its own bar, with the overall progress and percentage in the header. |
 | 🎯 **Real numbers, never guessed** | The percentage is what Claude actually reports: 7 of 12 files done is 58%. A step with no count shows `—`, never a made-up number. |
 | ⏱️ **Time at a glance** | How long each task took, to the second. The time left is a rough estimate from the tasks finished so far, for reference only. |
-| 🚦 **Always know whose turn it is** | One clear badge when everything is done, when Claude is waiting for your answer, and when a reply ended with work left. |
+| 🚦 **Always know whose turn it is** | The badge tells you whether to wait or to reply: done, still working in the background, waiting for your answer, or stopped with work left. |
 | 🎨 **Yours to style** | 10 bar styles, 5 color themes, 5 icon sets and 3 layouts. |
 | 🌏 **Speaks your language** | English, 繁體中文, 简体中文, 日本語, 한국어, Español, Deutsch and Français, picked automatically. |
 | 🖥️ **Wherever you run Claude Code** | The terminal, VS Code and the desktop app's Code tab. |
@@ -48,15 +50,20 @@ A long job in Claude Code leaves you guessing. Is it stuck? How far along is it?
 The panel changes with the job, so one look tells you what to do next: keep waiting, answer a question, or pick up what is left.
 
 <div align="center">
-<img src="docs/en/states.webp" width="820" alt="Four states of the panel: while Claude works, when Claude needs your answer, when everything is finished, and when a reply ended with work left">
+<img src="docs/en/states.webp" width="820" alt="Six states of the panel: while Claude works, when work goes on in the background, when Claude needs your answer, when everything is finished, when a reply ended with work left, and when a step was blocked">
 </div>
 
-- **While Claude works**, a moving highlight and a running clock show it is alive, with the number of tools used so far.
-- **When Claude needs you**, an amber "Waiting for your reply" badge replaces the timer.
-- **When everything is done**, the header turns into a green "All done" badge with the total time.
-- **When a reply ends with work left**, the panel says so instead of pretending it is finished.
+While Claude works, a moving highlight and a running clock show it is alive. Once the reply has ended, the badge tells you whether to wait or to reply:
 
-The line that closes each reply in the terminal gets the same colored badge, so even a plain chat reply shows how it ended.
+| Badge | Is Claude still working? | What you do |
+|---|---|---|
+| 🟢 **✔ Done** | No, it is finished | Nothing |
+| 🔵 **◐ Still working: … (background)** | Yes, and it carries on by itself | Nothing, or wait |
+| 🟡 **⏸ Waiting for your reply** | No, it asked you something | Answer |
+| 🟠 **⚠ Not finished, waiting for you** | No, it has stopped | Reply "continue", or decide about the blocked step |
+| 🔴 **✖ Stopped** | No, it was interrupted or hit an error | Reply to go on |
+
+In the terminal the badge sits on the line that closes each reply, so even a plain chat reply shows how it ended. While work goes on in the background, the panel also says what it is, how far it is (12/45) and how long it has run.
 
 ## Make it yours
 
@@ -175,7 +182,7 @@ claude plugin marketplace update claude-code-task-progress
 claude plugin update task-progress
 ```
 
-Then run `/reload-plugins`, or start a new session. More in the [guide](docs/guide.md#update).
+Then run `/reload-plugins`, or start a new session. More in the [guide](docs/guide.md#update), and what changed in each version in the [release notes](docs/release-notes.md).
 
 </details>
 

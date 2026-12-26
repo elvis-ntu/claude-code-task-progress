@@ -2,6 +2,7 @@
 //
 //   node scripts/screenshots/build.mjs            # every language
 //   node scripts/screenshots/build.mjs en jp      # only these
+//   PICTURES=states node scripts/screenshots/build.mjs   # only these pictures (hero, desktop, bars, bars-desktop, themes, states, layouts)
 //
 // How: 1. copies the plugin to a temporary folder and runs gen.tsx there as a test, which drives the
 //         plugin through a sample job and prints the element tree it draws at each step;
@@ -67,11 +68,11 @@ const CJK = {
 }
 // Words the pictures add around the plugin's own output
 const WORDS = {
-  en: { working: 'While Claude works', waiting: 'Claude needs your answer', done: 'Everything finished', unfinished: 'Reply ended with work left', final: 'Done. All 12 handlers are on v2 and the 148 tests pass.' },
-  'zh-TW': { working: 'Claude 處理中', waiting: 'Claude 在等你回答', done: '全部做完', unfinished: '回覆結束但還有沒做完的', final: '完成。12 個處理程式都已升到 v2，148 個測試全部通過。' },
-  'zh-CN': { working: 'Claude 处理中', waiting: 'Claude 在等你回答', done: '全部做完', unfinished: '回复结束但还有没做完的', final: '完成。12 个处理程序都已升级到 v2，148 个测试全部通过。' },
-  ja: { working: 'Claude が作業中', waiting: 'Claude があなたの返信を待っています', done: 'すべて完了', unfinished: '返信は終わったが未完了の作業あり', final: '完了しました。ハンドラー 12 個を v2 に移行し、テストは全 148 件成功です。' },
-  ko: { working: 'Claude 작업 중', waiting: 'Claude가 답변을 기다리는 중', done: '모두 완료', unfinished: '답변은 끝났지만 남은 작업 있음', final: '완료! 핸들러 12개를 v2로 전환했고 테스트 148개가 모두 통과했습니다.' },
+  en: { working: 'While Claude works', background: 'Reply ended, work goes on in the background', waiting: 'Claude needs your answer', done: 'Everything finished', unfinished: 'Not finished: Claude stopped, reply to go on', blocked: 'A step was blocked: your decision', final: 'Done. All 12 handlers are on v2 and the 148 tests pass.' },
+  'zh-TW': { working: 'Claude 處理中', background: '回覆結束，背景還在做（不用回）', waiting: 'Claude 在等你回答', done: '全部做完', unfinished: '沒做完，Claude 停下來等你回', blocked: '被擋下，等你決定', final: '完成。12 個處理程式都已升到 v2，148 個測試全部通過。' },
+  'zh-CN': { working: 'Claude 处理中', background: '回复结束，后台还在做（不用回）', waiting: 'Claude 在等你回答', done: '全部做完', unfinished: '没做完，Claude 停下来等你回', blocked: '被拦下，等你决定', final: '完成。12 个处理程序都已升级到 v2，148 个测试全部通过。' },
+  ja: { working: 'Claude が作業中', background: '返信は終了、裏で作業継続中（返信不要）', waiting: 'Claude があなたの返信を待っています', done: 'すべて完了', unfinished: '未完了：Claude は停止中、返信で再開', blocked: 'ブロックされた作業：あなたの判断待ち', final: '完了しました。ハンドラー 12 個を v2 に移行し、テストは全 148 件成功です。' },
+  ko: { working: 'Claude 작업 중', background: '답변은 끝났고 백그라운드에서 계속 작업 중', waiting: 'Claude가 답변을 기다리는 중', done: '모두 완료', unfinished: '미완료: Claude가 멈춤, 답하면 계속', blocked: '차단된 작업: 결정해 주세요', final: '완료! 핸들러 12개를 v2로 전환했고 테스트 148개가 모두 통과했습니다.' },
 }
 
 const css = lang => `
@@ -194,7 +195,9 @@ document.querySelectorAll('.prompt').forEach(el=>{el.innerHTML=cells('❯ ')+'<s
 const page = (lang, body, extra = '') => `<!doctype html><html lang="${lang}"><meta charset="utf-8"><style>${css(lang)}${extra}</style><body>${body}<script>${js}${fill}</script></body></html>`
 
 const jobs = []
+const PICTURES = (process.env.PICTURES ?? '').split(',').filter(Boolean)
 function emit(name, lang, html, w, h, scale) {
+  if (PICTURES.length > 0 && !PICTURES.includes(name)) return
   const file = path.join(PAGES, `${lang}-${name}.html`)
   fs.writeFileSync(file, html)
   jobs.push({ file, png: path.join(RAW, `${lang}-${name}.png`), w, h, scale })
@@ -223,8 +226,8 @@ for (const lang of LANGS) {
   emit('bars', lang, page(lang, stage(by('bars').map(s => card(s, 't', optLabel(s.label))).join(''), 2)), 1400, 900, 2)
   emit('bars-desktop', lang, page(lang, stage(by('bars-desktop').map(s => card(s, 'd', optLabel(s.label))).join(''), 2)), 1700, 700, 2)
   emit('themes', lang, page(lang, stage(by('themes').map(s => card(s, 't', optLabel(s.label))).join(''), 2)), 1400, 900, 2)
-  const order = ['working', 'waiting', 'done', 'unfinished']
-  emit('states', lang, page(lang, stage(order.map(k => card(by('states').find(s => s.key === k), 't', WORDS[lang][k])).join(''), 2)), 1400, 700, 2)
+  const order = ['working', 'background', 'waiting', 'done', 'unfinished', 'blocked']
+  emit('states', lang, page(lang, stage(order.map(k => card(by('states').find(s => s.key === k), 't', WORDS[lang][k])).join(''), 2)), 2000, 900, 2)
   emit('layouts', lang, page(lang, stage(by('layouts').map(s => card(s, 't', optLabel(s.label))).join(''), 1)), 1100, 500, 2)
 }
 fs.writeFileSync(path.join(OUT, 'meta.json'), JSON.stringify(meta))

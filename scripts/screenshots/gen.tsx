@@ -3,13 +3,14 @@ import { expect, mock, test } from 'claude-code/testing'
 // Not a test of behaviour: it drives the plugin through a sample job and prints what the
 // plugin itself draws (the element tree), so the README pictures show real output.
 
-type Loc = { prompt: string; reply: string; final: string; question: string; tasks: string[]; mini: string[] }
+type Loc = { prompt: string; reply: string; final: string; question: string; job: string; tasks: string[]; mini: string[] }
 const L: Record<string, Loc> = {
   en: {
     prompt: 'Migrate the orders API to v2 and keep the tests green',
     reply: "I'll map the routes first, then migrate the handlers one by one.",
     final: 'Done. All 12 handlers are on v2 and the 148 tests pass.',
     question: 'Should I also remove the old v1 routes?',
+    job: 'v2 API',
     tasks: ['Map the v1 routes', 'Write the migration script', 'Update 12 endpoint handlers', 'Run the test suite', 'Write release notes'],
     mini: ['Map the routes', 'Update handlers', 'Run the tests'],
   },
@@ -18,6 +19,7 @@ const L: Record<string, Loc> = {
     reply: '我先盤點現有路由，再逐一改寫處理程式。',
     final: '完成。12 個處理程式都已升到 v2，148 個測試全部通過。',
     question: '要我順便移除舊的 v1 路由嗎？',
+    job: '改寫 v2 API',
     tasks: ['盤點 v1 路由', '撰寫遷移腳本', '改寫 12 個端點處理程式', '執行測試', '撰寫發版說明'],
     mini: ['盤點路由', '改寫處理程式', '執行測試'],
   },
@@ -26,6 +28,7 @@ const L: Record<string, Loc> = {
     reply: '我先梳理现有路由，再逐个改写处理程序。',
     final: '完成。12 个处理程序都已升级到 v2，148 个测试全部通过。',
     question: '要我顺便移除旧的 v1 路由吗？',
+    job: '改写 v2 API',
     tasks: ['梳理 v1 路由', '编写迁移脚本', '改写 12 个端点处理程序', '运行测试', '编写发布说明'],
     mini: ['梳理路由', '改写处理程序', '运行测试'],
   },
@@ -34,6 +37,7 @@ const L: Record<string, Loc> = {
     reply: 'まず既存のルートを洗い出し、ハンドラーを順番に書き換えます。',
     final: '完了しました。12 個のハンドラーはすべて v2 になり、148 件のテストが通っています。',
     question: '古い v1 ルートも削除しますか？',
+    job: 'v2 API',
     tasks: ['v1 ルートの洗い出し', '移行スクリプトの作成', '12 個のハンドラーを更新', 'テストの実行', 'リリースノートの作成'],
     mini: ['ルートの確認', 'ハンドラー更新', 'テスト実行'],
   },
@@ -42,6 +46,7 @@ const L: Record<string, Loc> = {
     reply: '먼저 기존 라우트를 정리한 다음 핸들러를 하나씩 수정하겠습니다.',
     final: '완료했습니다. 핸들러 12개가 모두 v2로 전환되었고 테스트 148개가 통과했습니다.',
     question: '기존 v1 라우트도 삭제할까요?',
+    job: 'v2 API',
     tasks: ['v1 라우트 정리', '마이그레이션 스크립트 작성', '엔드포인트 핸들러 12개 수정', '테스트 실행', '릴리스 노트 작성'],
     mini: ['라우트 정리', '핸들러 수정', '테스트 실행'],
   },
@@ -63,7 +68,13 @@ function engine(on: any) {
   on('command.register', () => ({ value: { command: 'task-progress' } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('tool.check', () => ({ decision: 'allow' }))
-  on('tool.call', () => ({ result: 'ok' }))
+  // a call with run_in_background goes on after the reply; it has printed 9/12 so far
+  on('tool.call', (_: unknown, e: { run_in_background?: boolean }) =>
+    e.run_in_background ? { result: { backgroundTaskId: 'b1', backgroundOutputPath: '/out/b1' } } : { result: 'ok' },
+  )
+  on('fs.stat', () => ({ value: { kind: 'file', size: 14, mtimeMs: 0, isLink: false } }))
+  on('fs.read', () => ({ value: '9/12 orders.ts\n' }))
+  on('classic.PermissionDenied', () => ({}))
   on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('ui.render', { component: 'Spinner' }, (_: unknown, e: any) => h('Text', {}, String(e.props.suffix ?? '')))
@@ -259,6 +270,15 @@ for (const lang of Object.keys(L)) {
     await runAll($, clock, miniSteps(loc.mini))
     out({ id: 'states', lang, key: 'working', tree: await panel($, 'terminal', 60, true) })
   })
+  test(`state background ${lang}`, { options: { language: lang } }, async ($: any, on: any) => {
+    const clock = engine(on)
+    await begin($, clock, 'terminal')
+    const ms = await runAll($, clock, miniSteps(loc.mini))
+    await $.tool.call({ tool: 'Bash', command: 'node migrate.mjs', description: loc.job, run_in_background: true } as never)
+    await $.turn.complete({ turnId: 't1', answer: 'Running.', durationMs: ms, isAborted: false, reason: 'answer' })
+    await clock.advance(TICK * 500)
+    out({ id: 'states', lang, key: 'background', tree: await panel($, 'terminal', 60, false) })
+  })
   test(`state waiting ${lang}`, { options: { language: lang } }, async ($: any, on: any) => {
     const clock = engine(on)
     await begin($, clock, 'terminal')
@@ -279,7 +299,15 @@ for (const lang of Object.keys(L)) {
     const clock = engine(on)
     await begin($, clock, 'terminal')
     const ms = await runAll($, clock, miniSteps(loc.mini))
-    await $.turn.complete({ turnId: 't1', answer: 'The handlers are half done.\n\nStill to update the other five, not yet tested.', durationMs: ms, isAborted: false, reason: 'answer' })
+    await $.turn.complete({ turnId: 't1', answer: 'Seven handlers are done.\n\nFive are left.', durationMs: ms, isAborted: false, reason: 'answer' })
     out({ id: 'states', lang, key: 'unfinished', tree: await panel($, 'terminal', 60, false) })
+  })
+  test(`state blocked ${lang}`, { options: { language: lang } }, async ($: any, on: any) => {
+    const clock = engine(on)
+    await begin($, clock, 'terminal')
+    const ms = await runAll($, clock, miniSteps(loc.mini))
+    await $.classic.PermissionDenied({ tool_name: 'Bash', tool_input: {}, tool_use_id: 'u1', reason: 'x' })
+    await $.turn.complete({ turnId: 't1', answer: 'The write was refused.', durationMs: ms, isAborted: false, reason: 'answer' })
+    out({ id: 'states', lang, key: 'blocked', tree: await panel($, 'terminal', 60, false) })
   })
 }

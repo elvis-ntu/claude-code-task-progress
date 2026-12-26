@@ -7,11 +7,13 @@
 每个任务都有实时进度条、真实的百分比和已用时间，<br>
 就显示在输入框上方。免费、开源。
 
-[![版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5b6cff)](docs/guide.zh-TW.md#更新)
+[![版本](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Felvis-ntu%2Fclaude-code-task-progress%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=%E7%89%88%E6%9C%AC&color=5b6cff)](docs/release-notes.zh-TW.md)
 [![许可证：MIT](https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-22c55e)](LICENSE)
 [![价格：免费](https://img.shields.io/badge/%E4%BB%B7%E6%A0%BC-%E5%85%8D%E8%B4%B9-22c55e)](#安装)
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#安装)
 [![8 种语言](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-8%20%E7%A7%8D-8a5cf6)](#会说你的语言)
+
+**最新版本：<!-- version -->0.2.38<!-- /version -->** · [版本更新说明：每一版改了什么（繁体中文）](docs/release-notes.zh-TW.md)
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · **简体中文** · [日本語](README.jp.md) · [한국어](README.kr.md)
 
@@ -36,7 +38,7 @@ Claude Code 处理耗时较长的任务时，你只能靠猜：是不是卡住�
 | 📊 **每个任务一条进度条** | Claude 规划的每一步都有自己的进度条，标题行显示整体进度和百分比。 |
 | 🎯 **数字真实，绝不靠猜** | 百分比就是 Claude 实际汇报的数量：12 个文件完成 7 个，就是 58%。没有计数的步骤显示 `—`，绝不编造数字。 |
 | ⏱️ **时间一目了然** | 每个任务用了多久，精确到秒。剩余时间是根据已完成的任务推算的，仅供参考。 |
-| 🚦 **随时知道轮到谁** | 全部完成时、Claude 在等你回答时、回复结束但还有工作没做完时，各有一个清晰的徽章。 |
+| 🚦 **随时知道轮到谁** | 看徽章就知道该等还是该回：做完了、后台还在做、在等你回答，或停下来还没做完。 |
 | 🎨 **样式由你定** | 10 种进度条样式、5 套配色主题、5 套图标和 3 种布局。 |
 | 🌏 **会说你的语言** | 简体中文、繁體中文、English、日本語、한국어、Español、Deutsch、Français，自动识别。 |
 | 🖥️ **在哪里用 Claude Code 都可以** | 终端、VS Code，以及桌面版的 Code 标签页。 |
@@ -48,15 +50,20 @@ Claude Code 处理耗时较长的任务时，你只能靠猜：是不是卡住�
 面板会随任务状态变化，看一眼就知道下一步该做什么：继续等待、回答问题，还是接手剩下的工作。
 
 <div align="center">
-<img src="docs/zh-CN/states.webp" width="820" alt="面板的四种状态：Claude 工作时、Claude 需要你回答时、全部完成时、回复结束但还有工作没做完时">
+<img src="docs/zh-CN/states.webp" width="820" alt="面板的六种状态：Claude 工作时、后台还在做时、Claude 需要你回答时、全部完成时、没做完停下来等你时、被拦下等你决定时">
 </div>
 
-- **Claude 工作时**，移动的高亮块和不断走动的计时表明它仍在运行，旁边显示目前已使用的工具数量。
-- **Claude 需要你时**，琥珀色的“等待你回复”徽章会取代计时。
-- **全部完成时**，标题行变成绿色的“全部完成”徽章，并附上总用时。
-- **回复结束但还有工作没做完时**，面板会如实说明，不会假装已经完成。
+Claude 工作时，移动的高亮块和不断走动的计时表明它仍在运行。回复结束后，看徽章就知道该等还是该回：
 
-在终端里，每条回复结尾的那一行也会带上同样颜色的徽章，所以即使是普通的聊天回复，也能看出它是怎样结束的。
+| 徽章 | Claude 还在做吗 | 你要做什么 |
+|---|---|---|
+| 🟢 **✔ 完成** | 没有，做完了 | 不用做什么 |
+| 🔵 **◐ 还在做：…（后台）** | 还在做，会自己接着做完 | 不用做什么，想等就等 |
+| 🟡 **⏸ 等待你回复** | 没有，它问了你问题 | 回答它 |
+| 🟠 **⚠ 没做完，等你回复** | 没有，已经停下来 | 回“继续”，或决定被拦下的那一步 |
+| 🔴 **✖ 中断** | 没有，被中断或出错 | 回一句话让它接着做 |
+
+在终端里，徽章加在每条回复结尾的那一行，所以即使是普通的聊天回复，也能看出它是怎样结束的。后台还在做时，面板也会写明它在做什么、做到第几个（12/45）、运行了多久。
 
 ## 按你的喜好定制
 
@@ -175,7 +182,7 @@ claude plugin marketplace update claude-code-task-progress
 claude plugin update task-progress
 ```
 
-然后运行 `/reload-plugins`，或者新开一个会话。更多内容见[完整说明](docs/guide.zh-TW.md#更新)。
+然后运行 `/reload-plugins`，或者新开一个会话。更多内容见[完整说明](docs/guide.zh-TW.md#更新)，每一版改了什么见[版本更新说明（繁体中文）](docs/release-notes.zh-TW.md)。
 
 </details>
 
