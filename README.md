@@ -40,7 +40,7 @@ A long job in Claude Code leaves you guessing. Is it stuck? How far along is it?
 | 🎨 **Yours to style** | 10 bar styles, 5 color themes, 5 icon sets and 3 layouts. |
 | 🌏 **Speaks your language** | English, 繁體中文, 简体中文, 日本語, 한국어, Español, Deutsch and Français, picked automatically. |
 | 🖥️ **Wherever you run Claude Code** | The terminal, VS Code and the desktop app's Code tab. |
-| 🔒 **Private by design** | Reads task titles and their status, nothing else. No telemetry, nothing uploaded. |
+| 🔒 **Private by design** | Reads task titles, their status and how far background commands are, nothing else. No telemetry, nothing uploaded. |
 | 🪶 **Light on tokens** | Drawing the panel costs zero tokens. The bars, timers and animation all run on your computer. |
 
 ## Always know where things stand
@@ -201,7 +201,7 @@ Drawing costs nothing: bars, timers, animation and styles all run on your comput
 <details>
 <summary><b>What does it read? Is anything sent anywhere?</b></summary>
 
-It reads the tasks Claude creates: each task's title and status. It does not read your prompts, files, code or command output, and it never calls the model itself. The only network request is the version check, which reads this plugin's own `plugin.json` from GitHub; turn it off with `"updateCheck": "off"`. All of the code is one file you can read, [`hooks/register.tsx`](hooks/register.tsx). [Privacy in detail →](docs/guide.md#privacy-and-security)
+It reads the tasks Claude creates: each task's title and status. While a command Claude started in the background is running, it also reads the end of that command's output to show how far it is; turn that off with `"backgroundOutput": "off"`. It does not read your prompts, files, code or any other command output, and it never calls the model itself. The only network request is the version check, which reads this plugin's own `plugin.json` from GitHub; turn it off with `"updateCheck": "off"`. All of the code is one file you can read, [`hooks/register.tsx`](hooks/register.tsx). [Privacy in detail →](docs/guide.md#privacy-and-security)
 
 </details>
 

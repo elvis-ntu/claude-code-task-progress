@@ -121,6 +121,8 @@ Just ask Claude to do multi-step work and tell it to "track it with a to-do list
 > - a reply that ends on a question now ticks off the step in progress when the question is about something else. Before, a push was done and the reply closed by asking what to do with another folder, yet the panel sat at "0/1, 0%" as if nothing had been done. The step now stays open only when a tool call in it was refused, or when the closing question is about that step: it shares a word with the step's title ("run tests, bump, commit" and "Shall I commit and push?"), names the same action in another language ("push" and 推上去), asks whether to go on, or says work is left. Otherwise the step is completed as usual and the panel still shows "⏸ Waiting for your reply"; steps not started yet stay for after your answer. This is read from the wording: a question that means the step without naming it gets the step ticked, so the tool description asks Claude to name the step in such a question (since 0.2.34).
 > - the amber "⏸ Waiting for your reply" badge at the end of a reply no longer leaves a small amber block at the start of the next row. The terminal's closing line (`Churned for 10m 55s`) takes the full width of the row, so the badge in front of it was squeezed by one cell and its last cell, a colored space, wrapped onto the second row, while the badge itself sat on the blank row above the line. The badge and the space after it now keep their width, so the badge is on the same row as the line again. The shorter green "✔ Done" badge was never squeezed (since 0.2.35).
 > - while the panel is hidden, a yellow line under the prompt shows the job is still running. Hiding the panel (ctrl+x ctrl+a, or the `[-]` mark) leaves only Claude Code's own grey line, "▸ plugin panel hidden · ctrl+x ctrl+a or click to show". That line belongs to Claude Code: a plugin can change neither its text nor its color, and it says nothing about whether Claude is still working. Now, while the panel is hidden in the terminal, the plugin adds one yellow line to the top of the status line under the prompt: "▸ Task progress 2/5  40%", then a block that moves left and right while Claude is working (or waiting on background work), the current task and the elapsed time. While Claude waits for you it shows the amber "⏸ Waiting for your reply" instead and nothing moves; when the reply has ended it says all done, or how many tasks are not finished. Your own status line stays below it, and the line goes away when the panel is shown again. Turn it off with the `collapsedLine` option (since 0.2.35).
+> - you can now see what is running in the background. A command or agent that Claude starts in the background keeps going after the reply ends; it is not a step of its own, so the panel only said "Waiting: 1 shell" and the step it belongs to sat at 0/45 until everything was done. Now each background job gets a row (up to 3) that says what it is for, how many items it has done, how long it has run and a rough time left: "Background: Draw 45 pictures  27%  12/45 · 5m44s elapsed · ~15m left". The count comes from the command's own output: a line that starts with done/total, or one whose total is the step's total; in the second case the step moves along too. When the output has no such count, the row shows its latest line and no percentage, because nobody can tell how much is left. The tool description asks Claude to make long background commands print the count and to describe them in your language. The output is read every 3 seconds on your computer, shown in the panel, and never sent anywhere or given to the model; turn it off with the new `backgroundOutput` option (since 0.2.37).
+> - a reply that ends while its background work is still running no longer gets the green "✔ Done" badge. Before, the closing line could read "✔ Done  Baked for 7m 41s · 1 shell still running" while the panel below was still waiting for that shell. Now the badge is blue and names the work: "◐ Still working: Draw 45 pictures (background)". There is nothing for you to do; Claude carries on when the work reports back. It follows the same rule as the panel: only background shells and agents launched since the step in progress began count (with no tasks, those launched during that reply), so a dev server left running from earlier does not. A question, a blocked call or an interruption still shows its own badge first. Background commands run with PowerShell are now tracked too; before, only Bash was, so on Windows the panel did not wait for them (since 0.2.37).
 
 Pending is 0%, done is 100%. For an in-progress task reported through `set_tasks`, the percentage is the real `done ÷ total` (capped at 99%; only completion makes it 100%), and the right side also shows the count such as `3/10`.
 
@@ -159,6 +161,7 @@ Add `pluginConfigs` to `~/.claude/settings.json`. The key format is `task-progre
         "showWorking": "on",
         "spinnerProgress": "on",
         "turnBadge": "on",
+        "backgroundOutput": "on",
         "collapsedLine": "on",
         "updateCheck": "on",
         "cleanOld": "on"
@@ -248,8 +251,15 @@ The `candy` style has its own icons: pending ⏸, in progress ⚡, done 💎, un
 
 | Value | Look |
 |---|---|
-| `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, orange "⚠ Not finished" when a call was blocked or the reply says work is left, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
+| `on` (default) | Put a colored badge before the line that closes each reply in the terminal (`Baked for 3s`): green "✔ Done", amber "⏸ Waiting for your reply" when the reply ends on a question, orange "⚠ Not finished" when a call was blocked or the reply says work is left, blue "◐ Still working: … (background)" when background work it launched is still running, red "✖ Stopped" when interrupted or on an error. Shows even when there are no tasks |
 | `off` | Leave the line alone |
+
+### How far background commands are `backgroundOutput`
+
+| Value | Look |
+|---|---|
+| `on` (default) | While a command Claude started in the background is running, read the end of its output file every 3 seconds and show how many items it has done (`12/45`), or its latest line, on its row in the panel. Read on this computer only |
+| `off` | Read no output: the row shows only what the command is for and how long it has run |
 
 ### Yellow line while the panel is hidden `collapsedLine`
 
@@ -368,16 +378,18 @@ This plugin uses only the **task list** to draw the progress panel. Below is wha
 
 **What it reads:** the tasks Claude creates with `update_plan`, `TodoWrite`, `TaskCreate`/`TaskUpdate` or `set_tasks` — that is, each task's **title** and **status** (pending, in progress, done).
 
-**What it does not read:** your conversation, files, code, or command output. When you send a new prompt it does exactly one thing: clear the old tasks from the panel. It does not read the text of your prompt.
+Since 0.2.37 also: the description of each command or agent Claude starts in the **background**, and, while such a command runs, the last 4 KB of its output, to show how far it is. It is read on your computer, drawn in the panel, and never sent anywhere or given to the model. Turn the output part off with `backgroundOutput: off`.
+
+**What it does not read:** your conversation, files, code, or the output of any other command. When you send a new prompt it does exactly one thing: clear the old tasks from the panel. It does not read the text of your prompt.
 
 **What it does not do:**
 - It does not upload or send any of your data to anyone. Its one network request is the update check: it reads this plugin's own `.claude-plugin/plugin.json` from GitHub (`api.github.com`), which sends nothing of yours beyond what any web request carries (your IP address). Turn it off with `updateCheck: off`.
-- It does not write your files. It reads one file, its own `plugin.json`, for the version it is running. The only thing it deletes is this plugin's own old version folders in Claude Code's plugin cache (`~/.claude/plugins/cache`), never a copy any plugin has installed or is running; turn that off with `cleanOld: off`. It runs one command, `claude`, only to list installed plugins and marketplaces (for the update check and to find old versions to remove), and to update this plugin when you type `/task-progress update`.
+- It does not write your files. It reads its own `plugin.json`, for the version it is running, and the output files of running background commands (see above). The only thing it deletes is this plugin's own old version folders in Claude Code's plugin cache (`~/.claude/plugins/cache`), never a copy any plugin has installed or is running; turn that off with `cleanOld: off`. It runs one command, `claude`, only to list installed plugins and marketplaces (for the update check and to find old versions to remove), and to update this plugin when you type `/task-progress update`.
 - It does not call a model itself.
 
 **You can verify it yourself:**
-- All of the code is a single file, `hooks/register.tsx`, about 2,100 lines, which you can read directly.
-- Run `claude plugin validate <folder>` and the engine lists every capability this plugin uses. Currently only: timers, reading the current time, registering the slash command and the `set_tasks` tool, reading and writing this session's task state, one local setting (the saver switch), and UI components. Since 0.2.29 also: reading its own `plugin.json`, running `claude` for the update check, and the host `api.github.com`; nothing else.
+- All of the code is a single file, `hooks/register.tsx`, about 2,400 lines, which you can read directly.
+- Run `claude plugin validate <folder>` and the engine lists every capability this plugin uses. Currently only: timers, reading the current time, registering the slash command and the `set_tasks` tool, reading and writing this session's task state, one local setting (the saver switch), and UI components. Since 0.2.29 also: reading its own `plugin.json`, running `claude` for the update check, and the host `api.github.com`. Since 0.2.37 also: reading the output files of background commands; nothing else.
 - The only data that persists is the `/task-progress saver` switch (one on/off value), stored in Claude Code's plugin storage. Tasks themselves live only in the current session.
 
 **Two technical details, stated honestly:**

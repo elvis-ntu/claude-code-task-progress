@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.36",
+  "version": "0.2.37",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "author": { "name": "Elvis Huang", "url": "https://github.com/elvis-ntu" },
   "license": "MIT",
@@ -125,7 +125,17 @@
     "turnBadge": {
       "type": "string",
       "title": "Color the line that ends each reply",
-      "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
+      "description": "on=put a colored badge before the line that closes each reply in the terminal (Baked for 3s): green Done, amber Waiting for your reply when it ends on a question, orange Not finished when a call was blocked or work is left, blue Still working, with what it is, when background work it launched is still running, red Stopped when interrupted or on an error, so a plain chat reply with no panel still shows it has finished; off=leave the line as is",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "backgroundOutput": {
+      "type": "string",
+      "title": "Show how far background commands are",
+      "description": "on=while a command Claude started in the background is running, read the end of its output file every 3 seconds and show how many items it has done (12/45) or its latest line in the panel, and move the step it belongs to along with it; the output is read on this computer only, drawn in the panel, and never sent anywhere or given to the model; off=read no output, show only what the command is for and how long it has run",
       "default": "on",
       "options": [
         "on",

@@ -64,6 +64,13 @@ const NUDGE_MIN_TOOLS = 3
 let runSeq = 0
 // 背景工作最多記多久：漏接完成通知時的保險，超過就不再顯示
 const BG_MAX_MS = 6 * 60 * 60 * 1000
+// 背景 shell 的輸出檔每隔這麼久看一次、只讀檔尾這麼多位元組：拿來顯示做到哪（12/45）或最新一行輸出
+// （2026-12-26 Elvis：「shell still running 沒有寫在 task 上面，常常不知道現在到底發生什麼事」）
+const BG_POLL_MS = 3_000
+const BG_TAIL_BYTES = 4_096
+// 在等背景工作時，面板最多列這麼多個背景工作（放不下時縮成一列）
+const BG_ROWS = 3
+let bgPolling = false
 
 // ---------- i18n：所有會顯示給使用者（或模型）的文字都放在這裡 ----------
 type Lang = 'en' | 'zh-TW' | 'zh-CN' | 'ja' | 'ko' | 'es' | 'de' | 'fr'
@@ -79,6 +86,12 @@ type Strings = {
   working: string
   /** 回答已結束、還在等背景工作時的列名 */
   waitingBg: (shells: number, agents: number) => string
+  /** 背景工作那列的列名：它在做什麼（指令或代理的說明文字） */
+  bgJob: (what: string) => string
+  /** 背景工作沒印出可數的進度時：它最新印出的一行 */
+  bgLatest: (line: string) => string
+  /** 背景指令到現在什麼都還沒印 */
+  bgSilent: string
   hiddenEarlier: (n: number) => string
   /** 空間不夠時，標題列上「另有幾個任務沒列出」 */
   outside: (n: number) => string
@@ -109,6 +122,8 @@ type Strings = {
   turnStopped: string
   /** 每輪結束行前的徽章：正常答完，但有工具被擋下、或回覆說還有沒做完的 */
   turnUnfinished: string
+  /** 每輪結束行前的徽章：回覆答完了，但這件工作發出去的背景 shell／代理還在跑（what 是它在做什麼，不知道時是空字串） */
+  turnBackground: (what: string) => string
   /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
   sinceUpdate: (n: number) => string
   eta: (t: string) => string
@@ -153,6 +168,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ Done',
     turnStopped: '✖ Stopped',
     turnUnfinished: '⚠ Not finished',
+    turnBackground: w => (w === '' ? '◐ Running in background' : `◐ Still working: ${w} (background)`),
+    bgJob: w => `Background: ${w}`,
+    bgLatest: l => `latest output: ${l}`,
+    bgSilent: 'no output yet',
     sinceUpdate: n => `${n} tool${n === 1 ? '' : 's'} since update`,
     eta: t => `~${t} left`,
     spinner: (d, n, cur) => `… tasks ${d}/${n}${cur ? `, current ${cur.done}/${cur.total}` : ''}`,
@@ -192,6 +211,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ 完成',
     turnStopped: '✖ 中斷',
     turnUnfinished: '⚠ 沒做完',
+    turnBackground: w => (w === '' ? '◐ 背景還在跑' : `◐ 還在做：${w}（背景）`),
+    bgJob: w => `背景：${w}`,
+    bgLatest: l => `最新輸出：${l}`,
+    bgSilent: '還沒有輸出',
     sinceUpdate: n => `${n} 個工具未回報`,
     eta: t => `預估剩餘 ~${t}`,
     spinner: (d, n, cur) => `… 任務 ${d}/${n}${cur ? `，進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -231,6 +254,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ 完成',
     turnStopped: '✖ 中断',
     turnUnfinished: '⚠ 没做完',
+    turnBackground: w => (w === '' ? '◐ 后台还在跑' : `◐ 还在做：${w}（后台）`),
+    bgJob: w => `后台：${w}`,
+    bgLatest: l => `最新输出：${l}`,
+    bgSilent: '还没有输出',
     sinceUpdate: n => `${n} 个工具未汇报`,
     eta: t => `预计剩余 ~${t}`,
     spinner: (d, n, cur) => `… 任务 ${d}/${n}${cur ? `，进行中 ${cur.done}/${cur.total}` : ''}`,
@@ -270,6 +297,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ 完了',
     turnStopped: '✖ 中断',
     turnUnfinished: '⚠ 未完了',
+    turnBackground: w => (w === '' ? '◐ バックグラウンド実行中' : `◐ 作業中：${w}（裏で実行）`),
+    bgJob: w => `裏で実行中：${w}`,
+    bgLatest: l => `最新の出力：${l}`,
+    bgSilent: '出力はまだありません',
     sinceUpdate: n => `未報告のツール ${n} 回`,
     eta: t => `残り約 ${t}`,
     spinner: (d, n, cur) => `… タスク ${d}/${n}${cur ? `、進行中 ${cur.done}/${cur.total}` : ''}`,
@@ -309,6 +340,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ 완료',
     turnStopped: '✖ 중단됨',
     turnUnfinished: '⚠ 미완료',
+    turnBackground: w => (w === '' ? '◐ 백그라운드 실행 중' : `◐ 작업 중: ${w} (백그라운드)`),
+    bgJob: w => `백그라운드: ${w}`,
+    bgLatest: l => `최근 출력: ${l}`,
+    bgSilent: '아직 출력 없음',
     sinceUpdate: n => `업데이트 후 도구 ${n}회`,
     eta: t => `약 ${t} 남음`,
     spinner: (d, n, cur) => `… 작업 ${d}/${n}${cur ? `, 현재 ${cur.done}/${cur.total}` : ''}`,
@@ -349,6 +384,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ Listo',
     turnStopped: '✖ Detenido',
     turnUnfinished: '⚠ Sin terminar',
+    turnBackground: w => (w === '' ? '◐ En segundo plano' : `◐ Sigue en marcha: ${w} (segundo plano)`),
+    bgJob: w => `Segundo plano: ${w}`,
+    bgLatest: l => `última salida: ${l}`,
+    bgSilent: 'sin salida todavía',
     sinceUpdate: n => `${n} herramienta${n === 1 ? '' : 's'} sin actualizar`,
     eta: t => `quedan ~${t}`,
     spinner: (d, n, cur) => `… tareas ${d}/${n}${cur ? `, actual ${cur.done}/${cur.total}` : ''}`,
@@ -389,6 +428,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ Fertig',
     turnStopped: '✖ Abgebrochen',
     turnUnfinished: '⚠ Nicht fertig',
+    turnBackground: w => (w === '' ? '◐ Läuft im Hintergrund' : `◐ Läuft noch: ${w} (Hintergrund)`),
+    bgJob: w => `Hintergrund: ${w}`,
+    bgLatest: l => `letzte Ausgabe: ${l}`,
+    bgSilent: 'noch keine Ausgabe',
     sinceUpdate: n => `${n} Tool${n === 1 ? '' : 's'} seit Update`,
     eta: t => `noch ~${t}`,
     spinner: (d, n, cur) => `… Aufgaben ${d}/${n}${cur ? `, aktuell ${cur.done}/${cur.total}` : ''}`,
@@ -429,6 +472,10 @@ const STR: Record<Lang, Strings> = {
     turnDone: '✔ Terminé',
     turnStopped: '✖ Interrompu',
     turnUnfinished: '⚠ Pas fini',
+    turnBackground: w => (w === '' ? '◐ En arrière-plan' : `◐ Toujours en cours : ${w} (arrière-plan)`),
+    bgJob: w => `Arrière-plan : ${w}`,
+    bgLatest: l => `dernière sortie : ${l}`,
+    bgSilent: 'pas encore de sortie',
     sinceUpdate: n => `${n} outil${n === 1 ? '' : 's'} depuis la mise à jour`,
     eta: t => `encore ~${t}`,
     spinner: (d, n, cur) => `… tâches ${d}/${n}${cur ? `, en cours ${cur.done}/${cur.total}` : ''}`,
@@ -942,6 +989,7 @@ export const register: Register = (on, options) => {
   })
   on('turn.complete', async ($, e, next) => {
     if ((e as { agentId?: string }).agentId === undefined) {
+      const turnStartedAt = await read($, turnAtom)
       await update($, turnAtom, () => null)
       // 回答以問句結尾＝在等使用者決定：面板改顯示「等待你回應」，不再像在跑
       const fin = e as { answer?: string; reason?: string; isAborted?: boolean }
@@ -962,12 +1010,6 @@ export const register: Register = (on, options) => {
         !answered || asked || inProgress.length === 0 ? undefined : stepBlocked ? 'blocked' : saysUnfinished(fin.answer ?? '') ? 'said' : undefined
       // 沒有進行中的步驟但這輪有工具被擋、之後也沒有任何一步標完成：同樣不算做完
       const blockedAlone = answered && !asked && blk !== null && inProgress.length === 0 && !all.some(t => t.status === 'completed' && (t.doneAt ?? 0) >= blk.at)
-      // 記下這輪怎麼結束的，結束行據此上色（在等背景工作的提早 return 之前記，每輪都要有）
-      const kind: TurnEnding['kind'] = asked ? 'ask' : !answered ? 'stopped' : why !== undefined || blockedAlone ? 'unfinished' : 'done'
-      const durationMs = (e as { durationMs?: number }).durationMs
-      if (typeof durationMs === 'number') {
-        await update($, endingsAtom, prev => [...prev.slice(-(MAX_ENDINGS - 1)), { seq: (prev[prev.length - 1]?.seq ?? 0) + 1, durationMs, kind }])
-      }
       // Claude 已把所有任務標成完成＝它宣告整件工作做完了：不再等背景工作。
       // 背景代理的完成通知若在回答進行中送達，不會經過 prompt.submit，等待清單會漏清、跑馬燈就一直動
       if (all.length > 0 && all.every(t => t.status === 'completed')) await update($, bgAtom, () => [])
@@ -978,6 +1020,27 @@ export const register: Register = (on, options) => {
       const cur = all.filter(t => t.status === 'in_progress' && typeof t.startedAt === 'number')
       const stepStart = cur.length > 0 ? Math.min(...cur.map(t => t.startedAt as number)) : null
       const blocking = (await liveBg($)).filter(j => stepStart === null || j.since >= stepStart)
+      // 記下這輪怎麼結束的，結束行據此上色（在等背景工作的提早 return 之前記，每輪都要有）。
+      // 這件工作的背景 shell／代理還在跑就不是「完成」（2026-12-26 Elvis 截圖：45 張圖還在背景畫，
+      // 結束行寫綠色「✔ 完成」，同一行後面又寫「1 shell still running」）。跟面板用同一份 blocking，兩邊不會各說各話；
+      // 沒有任務的純對話只算這一輪發出去的：更早的對話留下的（例如 dev server）跟這則回覆無關。
+      // 被擋下的排在前面（要使用者處理）；「回覆說還有剩」排在後面（剩的多半就是背景那份，它會自己接著做）
+      const running = all.length > 0 ? blocking : blocking.filter(j => turnStartedAt !== null && j.since >= turnStartedAt)
+      const kind: TurnEnding['kind'] = asked
+        ? 'ask'
+        : !answered
+          ? 'stopped'
+          : why === 'blocked' || blockedAlone
+            ? 'unfinished'
+            : running.length > 0
+              ? 'background'
+              : why !== undefined
+                ? 'unfinished'
+                : 'done'
+      const durationMs = (e as { durationMs?: number }).durationMs
+      if (typeof durationMs === 'number') {
+        await update($, endingsAtom, prev => [...prev.slice(-(MAX_ENDINGS - 1)), { seq: (prev[prev.length - 1]?.seq ?? 0) + 1, durationMs, kind, ...(kind === 'background' ? { what: bgNames(running) } : {}) }])
+      }
       if (blocking.length > 0) return next(e)
       // 回答結束時結算，模型就不用為了收尾單獨多花一個回合（提醒裡也這樣告訴它）：
       // 正常答完（reason 'answer'）：進行中的視為做完（補上完成時間）；
@@ -1060,8 +1123,10 @@ export const register: Register = (on, options) => {
   })
 
   // 每輪結束那行（Baked for 3s · done 2:22 PM）：前面加一個有顏色的徽章，一眼看出這輪結束了、怎麼結束的。
-  // 綠＝正常答完、琥珀＝問句結尾在等你回答、橘＝答完了但沒做完（工具被擋、回覆說還有剩）、紅＝被中斷或出錯。原本那行（next）原樣留著。
-  // 只在終端機（桌面版等自己畫結尾）；還在等背景工作的那行（waitingFor）不加，那輪其實還沒做完
+  // 綠＝正常答完、琥珀＝問句結尾在等你回答、橘＝答完了但沒做完（工具被擋、回覆說還有剩）、
+  // 藍＝答完了但背景工作還在跑（不用使用者做什麼，跑完會自己接著做）、紅＝被中斷或出錯。原本那行（next）原樣留著。
+  // 只在終端機（桌面版等自己畫結尾）；整行只寫「Waiting for 2 background agents to finish」的那種（waitingFor）不加，它自己已經講了。
+  // 「Baked for 7m 41s · 1 shell still running」這種不帶 waitingFor，要靠 turn.complete 記下的 background 判斷
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
     if (!style.turnBadge || e.surface !== 'terminal' || e.props.waitingFor !== undefined) return next(e)
     const ending = claimEnding(e.requestId, e.props.durationMs, await read($, endingsAtom))
@@ -1077,6 +1142,8 @@ export const register: Register = (on, options) => {
         <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
       ) : ending.kind === 'unfinished' ? (
         <Text backgroundColor="#f97316" color="#1f2937" bold>{` ${s.turnUnfinished} `}</Text>
+      ) : ending.kind === 'background' ? (
+        <Text backgroundColor="#2563eb" color="#ffffff" bold>{` ${halfPunct(s.turnBackground(ending.what ?? ''))} `}</Text>
       ) : (
         <Text backgroundColor="#ef4444" color="#ffffff" bold>{` ${s.turnStopped} `}</Text>
       )
@@ -1146,9 +1213,9 @@ export const register: Register = (on, options) => {
     ) : null
     const cur = tasks.find(t => t.status === 'in_progress')
     const what = waiting
-      ? s.waitingBg(bg.filter(j => j.kind === 'shell').length, bg.filter(j => j.kind === 'agent').length)
+      ? `${halfPunct(bgTitle(bg, s))}${bg[0]?.total !== undefined ? ` ${bg[0].done}/${bg[0].total}` : ''}`
       : cur
-        ? `${ic.in_progress} ${cur.title.replace(/[：；！？]/g, c => `${HALF_PUNCT[c] ?? c} `)}`.trim()
+        ? `${ic.in_progress} ${halfPunct(cur.title)}`.trim()
         : s.working
     const tail = moving
       ? `${what} · ${s.elapsed(fmt(Math.max(0, now - (since ?? now))))}`
@@ -1181,6 +1248,8 @@ export const register: Register = (on, options) => {
         if (t !== null || bg.length > 0) void update($, tickAtom, n => n + 1)
       })
     })
+    // 背景 shell 做到哪：看它的輸出檔（沒有背景工作時什麼都不讀）
+    if (style.backgroundOutput) $.clock.every(BG_POLL_MS, () => void pollBg($))
     // 省 token 模式（存在 $.store，換 session 也保留）：開啟時工具定義不再附在每次請求裡
     const saver = (await $.store.get('tokenSaver')) === true
     await $.tool.register(toolSpec(saver))
@@ -1223,7 +1292,10 @@ export const register: Register = (on, options) => {
         const p = t.skipped || (t.status === 'in_progress' && t.pct === undefined) ? '—' : `${eff(t)}%`
         return `${t.skipped ? SKIP_ICON : ic[t.status]} ${t.title}  ${p}${time ? `  ${time}` : ''}`
       })
-      return { text: [`${s.panelTitle(doneN, real.length)}  ${pct}%${asking ? `  ${s.waitingUser}` : ''}`, ...lines].join('\n') }
+      // 回答已結束、還在等的背景工作（和面板同一個條件）
+      const bg = (await read($, turnAtom)) === null && doneN < real.length ? await liveBg($) : []
+      const bgLines = bg.map(j => `◐ ${bgTitle([j], s)}  ${j.pct === undefined ? '—' : `${j.pct}%`}  ${bgTime(j, now, s)}`)
+      return { text: [`${s.panelTitle(doneN, real.length)}  ${pct}%${asking ? `  ${s.waitingUser}` : ''}`, ...lines, ...bgLines].join('\n') }
     }
     // 三個版本（正在跑、這台裝的、GitHub 上的）並說該打什麼；update 替你更新到 GitHub 上的版本
     if (arg === 'version') return { text: await versionReport($, options?.language) }
@@ -1330,17 +1402,28 @@ export const register: Register = (on, options) => {
       return { ...ran, context: [...(ran.context ?? []), note] }
     }
     // 背景工作：主對話的背景 shell／背景代理記下來；TaskStop 停掉的拿掉
-    if (main && (e.tool === 'Bash' || e.tool === 'Agent' || e.tool === 'TaskStop')) {
+    // PowerShell（Windows）的背景指令跟 Bash 一樣回 backgroundTaskId，漏記的話面板不會等它、結束行會寫完成
+    if (main && (e.tool === 'Bash' || e.tool === 'PowerShell' || e.tool === 'Agent' || e.tool === 'TaskStop')) {
       const ran = await run(e)
       if (ran.deny !== undefined || ran.isError === true) return ran
-      const r = ran.result as { backgroundTaskId?: string; status?: string; agentId?: string }
+      const r = ran.result as { backgroundTaskId?: string; backgroundOutputPath?: string; status?: string; agentId?: string }
       const at = await $.clock.now()
-      if (e.tool === 'Bash' && typeof r.backgroundTaskId === 'string') {
+      // 它在做什麼（說明文字，沒寫就用指令第一行）、屬於哪一步：面板和徽章照這個寫，不再只寫「1 個 shell」
+      const about = async (): Promise<Pick<BackgroundJob, 'label' | 'step'>> => {
+        const label = bgLabel(e as { description?: unknown; command?: unknown })
+        const step = (await read($, tasksAtom)).find(t => t.status === 'in_progress')?.title
+        return { ...(label !== '' ? { label } : {}), ...(step !== undefined ? { step } : {}) }
+      }
+      if ((e.tool === 'Bash' || e.tool === 'PowerShell') && typeof r.backgroundTaskId === 'string') {
         const id = r.backgroundTaskId
-        await update($, bgAtom, prev => [...prev.filter(j => j.id !== id), { id, kind: 'shell' as const, since: at }])
+        // backgroundOutput 關掉時不記路徑，也就不會去讀
+        const out = style.backgroundOutput && typeof r.backgroundOutputPath === 'string' ? r.backgroundOutputPath : undefined
+        const info = await about()
+        await update($, bgAtom, prev => [...prev.filter(j => j.id !== id), { id, kind: 'shell' as const, since: at, ...info, ...(out !== undefined ? { out } : {}) }])
       } else if (e.tool === 'Agent' && r.status === 'async_launched' && typeof r.agentId === 'string') {
         const id = r.agentId
-        await update($, bgAtom, prev => [...prev.filter(j => j.id !== id), { id, kind: 'agent' as const, since: at }])
+        const info = await about()
+        await update($, bgAtom, prev => [...prev.filter(j => j.id !== id), { id, kind: 'agent' as const, since: at, ...info }])
       } else if (e.tool === 'TaskStop') {
         const id = e.task_id ?? e.shell_id
         await update($, bgAtom, prev => prev.filter(j => j.id !== id))
@@ -1529,7 +1612,7 @@ export const register: Register = (on, options) => {
     // 2026-12-19 Elvis 截圖：「右下角改成「出發」：滑到港口…」那列，「：」之後的字和整條進度條往左偏 1 格。
     // Claude Code 和 xterm.js 都把「：」算 2 格，但 VS Code 終端機關掉 GPU 加速時用 DOM 畫，照字型的實際寬度排，
     // UI 字型（微軟正黑體 UI 等）把「：；」壓成半形寬，於是那一列後面全部錯位。桌面版畫 SVG 條、比例字型，不用換
-    const cellSafe = (t: string) => (Svg ? t : t.replace(/[：；！？]/g, c => `${HALF_PUNCT[c] ?? c} `))
+    const cellSafe = (t: string) => (Svg ? t : halfPunct(t))
     const barBoxW = (FALLBACK[chosen] ?? chosen) === 'solid' ? BAR_W : BAR_W + 2
     const bar =(pct: number, c: string, st: Status = 'in_progress') => {
       // 桌面版一律畫 SVG：比例字型下字元寬度不固定，字元進度條會超出欄寬、蓋到旁邊的百分比
@@ -1656,6 +1739,9 @@ export const register: Register = (on, options) => {
     let showWorking = since !== null
     // 放不下時「處理中」列不拿掉，改放到標題正下方：長時間等待時最需要看到它在動
     let workingOnTop = false
+    // 在等背景工作時，一個背景工作一列（最多 BG_ROWS 列）；放不下就縮回一列，其餘的寫「+n」
+    let workN = !showWorking ? 0 : waiting ? Math.min(BG_ROWS, bg.length) : 1
+    if (workN > 1 && 1 + (hidden > 0 ? 1 : 0) + shown.length + workN > e.props.maxRows) workN = 1
     // 放不下時（例如執行中的工具佔掉畫面）：
     // 先拿掉「處理中」列（轉圈提示已經有狀態）；
     // 還放不下但有 3 列以上：照常畫完整清單，交給 Claude Code 捲動（「↓ n more」，滾輪或 ctrl+x tab 後用方向鍵）；
@@ -1663,9 +1749,9 @@ export const register: Register = (on, options) => {
     // 任何時候都能用 /task-progress list 看完整清單
     const room = e.props.maxRows
     let outside = 0
-    if (tasks.length > 0 && 1 + (hidden > 0 ? 1 : 0) + shown.length + (showWorking ? 1 : 0) > room) {
+    if (tasks.length > 0 && 1 + (hidden > 0 ? 1 : 0) + shown.length + workN > room) {
       workingOnTop = showWorking
-      if (1 + (hidden > 0 ? 1 : 0) + shown.length + (showWorking ? 1 : 0) > room && room < 3) {
+      if (1 + (hidden > 0 ? 1 : 0) + shown.length + workN > room && room < 3) {
         showWorking = false
         workingOnTop = false
         if (room < 2) return compactRow()
@@ -1687,6 +1773,27 @@ export const register: Register = (on, options) => {
           {iconW > 0 ? <Box width={iconW} flexShrink={0} /> : null}
           {askBadge}
         </Box>
+      ) : waiting ? (
+        // 回答已結束、背景還在跑：寫出每個背景工作在做什麼、做到哪、跑多久
+        <Box key="working" flexDirection="column">
+          {bg.slice(0, workN).map((j, i) => (
+            <Box key={j.id} {...rowP}>
+              {iconW > 0 ? (
+                <Box width={iconW} flexShrink={0}>
+                  <Text color={th.active}>{spin}</Text>
+                </Box>
+              ) : null}
+              <Box width={nameW} flexShrink={0}>
+                <Text wrap="truncate-end">{cellSafe(bgTitle(i === workN - 1 ? bg.slice(i) : [j], s))}</Text>
+              </Box>
+              {j.pct === undefined ? sweep() : bar(j.pct, th.active)}
+              <Box width={5} flexShrink={0}>
+                <Text bold>{j.pct === undefined ? '—' : `${j.pct}%`}</Text>
+              </Box>
+              <Text dimColor wrap="truncate-end">{cellSafe(bgTime(j, now, s))}</Text>
+            </Box>
+          ))}
+        </Box>
       ) : (
         <Box key="working" {...rowP}>
           {iconW > 0 ? (
@@ -1695,13 +1802,13 @@ export const register: Register = (on, options) => {
             </Box>
           ) : null}
           <Box width={nameW} flexShrink={0}>
-            <Text wrap="truncate-end">{waiting ? s.waitingBg(bg.filter(j => j.kind === 'shell').length, bg.filter(j => j.kind === 'agent').length) : s.working}</Text>
+            <Text wrap="truncate-end">{s.working}</Text>
           </Box>
           {sweep()}
           <Box width={5} flexShrink={0}>
             <Text bold>—</Text>
           </Box>
-          <Text dimColor wrap="truncate-end">{`${toolN > 0 && !waiting ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}${waiting ? '' : runTxt}`}</Text>
+          <Text dimColor wrap="truncate-end">{`${toolN > 0 ? `${s.toolsUsed(toolN)} · ` : ''}${s.elapsed(fmt(elapsed * 1000))}${runTxt}`}</Text>
         </Box>
       )
     if (tasks.length === 0) return workingRow === null ? askOnlyRow() : <Box flexDirection="column" paddingX={1}>{workingRow}</Box>
@@ -1850,6 +1957,124 @@ async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
   return (await read($, bgAtom)).filter(j => now - j.since < BG_MAX_MS)
 }
 
+// 背景工作在做什麼：說明文字（description），沒寫就用指令的第一行
+function bgLabel(e: { description?: unknown; command?: unknown }): string {
+  const text = typeof e.description === 'string' && e.description.trim() !== '' ? e.description : typeof e.command === 'string' ? e.command : ''
+  return clip(plainLine(text.trim().split(/\r?\n/)[0] ?? ''), 80)
+}
+
+// 去掉終端機控制碼（顏色、游標移動、視窗標題）與控制字元：背景指令的輸出要畫在面板上，不能讓它改到畫面
+function plainLine(line: string): string {
+  return line
+    .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/gu, '')
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/gu, '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/gu, ' ')
+    .trim()
+}
+
+// 一行輸出裡的「做完幾個／共幾個」。只認兩種，其他的（日期、路徑、單張圖的步數 20/20）都不當成進度，寧可不畫也不畫錯：
+// - 總數和這一步 set_tasks 報的 total 一樣（這一步 45 張 ↔ 輸出 12/45），在行裡哪個位置都算
+// - 寫在行首：「12/45 fire.png」「[12/45] Building…」（工具說明請 Claude 讓長指令這樣印）；後面接時刻的是日期，不算
+function countIn(line: string, stepTotal: number | undefined, isWhole: boolean): { done: number; total: number } | null {
+  for (const m of line.matchAll(/(?<![\d./:-])(\d{1,7})\s?\/\s?(\d{1,7})(?![\d/]|\.\d)/gu)) {
+    const done = Number(m[1])
+    const total = Number(m[2])
+    if (total < 2 || done > total) continue
+    if (total === stepTotal) return { done, total }
+    const atHead = /^[[(]?$/u.test(line.slice(0, m.index))
+    if (isWhole && atHead && !/^[\s,]+\d{1,2}:\d{2}/u.test(line.slice((m.index ?? 0) + m[0].length))) return { done, total }
+  }
+  return null
+}
+
+// 輸出檔的檔尾 → 最新一行、最近一次印出的進度（往回看 20 行，進度後面可能又印了別的）
+function readTail(text: string, isCut: boolean, stepTotal: number | undefined): { last?: string; done?: number; total?: number } {
+  const isEnded = /[\r\n]$/u.test(text)
+  let raw = text.split(/[\r\n]+/)
+  // 從檔案中間讀起時，第一行多半是半截
+  if (isCut && raw.length > 1) raw = raw.slice(1)
+  const lines = raw.map((l, i) => ({ text: plainLine(l), isWhole: isEnded || i < raw.length - 1 })).filter(l => l.text !== '')
+  const last = lines[lines.length - 1]?.text
+  for (const l of lines.slice(-20).reverse()) {
+    const c = countIn(l.text, stepTotal, l.isWhole)
+    if (c !== null) return { ...(last !== undefined ? { last: clip(last, 200) } : {}), ...c }
+  }
+  return last !== undefined ? { last: clip(last, 200) } : {}
+}
+
+// 看每個背景 shell 的輸出檔：記下最新一行與進度。進度的總數和它所屬那一步的 total 一樣時，那一步也跟著往前
+// （不然那一步停在 0/45，要等全部跑完才一次跳到 100%）。只在這台電腦上讀，內容只畫在面板上，不給模型、不送出去
+async function pollBg($: EngineInterface): Promise<void> {
+  if (bgPolling) return
+  bgPolling = true
+  try {
+    for (const j of await liveBg($)) {
+      if (j.out === undefined) continue
+      const step = (await read($, tasksAtom)).find(t => t.title === j.step && t.status === 'in_progress')
+      try {
+        const { size } = await $.fs.stat(j.out)
+        if (size > 0 && size !== j.size) {
+          const offset = Math.max(0, size - BG_TAIL_BYTES)
+          const got = readTail(await $.fs.read(j.out, { offset, length: BG_TAIL_BYTES }), offset > 0, step?.total)
+          const at = await $.clock.now()
+          await update($, bgAtom, prev =>
+            prev.map(p =>
+              p.id !== j.id
+                ? p
+                : {
+                    ...p,
+                    ...got,
+                    size,
+                    // 還在跑就不到 100%；at 是做到這個數字的時間，拿來估剩多久
+                    ...(got.done !== undefined && got.total !== undefined
+                      ? { pct: Math.min(99, Math.round((got.done / got.total) * 100)), ...(got.done !== p.done ? { at } : {}) }
+                      : {}),
+                  },
+            ),
+          )
+        }
+      } catch {
+        // 輸出檔還沒建好、或已經被清掉：下次再看
+      }
+      const now = (await read($, bgAtom)).find(p => p.id === j.id)
+      if (step === undefined || now?.done === undefined || now.total !== step.total || now.done <= (step.done ?? 0)) continue
+      const done = now.done
+      await update($, tasksAtom, prev =>
+        prev.map(t => (t.title === step.title && t.status === 'in_progress' ? { ...t, done, pct: Math.min(99, Math.round((done / (t.total ?? 1)) * 100)) } : t)),
+      )
+    }
+  } finally {
+    bgPolling = false
+  }
+}
+
+// 幾個背景工作合起來的名字：第一個的說明，後面還有幾個寫「+n」。沒有說明（舊版記下的）就是空字串
+function bgNames(jobs: readonly BackgroundJob[]): string {
+  const label = jobs[0]?.label
+  return label === undefined ? '' : `${clipCells(label, 28)}${jobs.length > 1 ? ` +${jobs.length - 1}` : ''}`
+}
+// 背景工作那列的列名：「背景：畫 45 張圖」；沒有說明時照舊寫「等背景 1 個 shell」
+function bgTitle(jobs: readonly BackgroundJob[], s: Strings): string {
+  const name = bgNames(jobs)
+  return name !== '' ? s.bgJob(name) : s.waitingBg(jobs.filter(j => j.kind === 'shell').length, jobs.filter(j => j.kind === 'agent').length)
+}
+// 背景工作那列的尾端：「12/45 · 已 5m44s · 預估剩餘 ~15m」；數不出進度時改寫最新一行輸出。
+// 剩餘時間照目前的平均速度算（做完的個數 ÷ 花的時間），只是粗估；數不出進度就不寫，不亂猜
+function bgTime(j: BackgroundJob, now: number, s: Strings): string {
+  const parts = [s.elapsed(fmt(now - j.since))]
+  if (j.done !== undefined && j.total !== undefined) {
+    parts.unshift(`${j.done}/${j.total}`)
+    const at = j.at ?? now
+    const left = j.done > 0 ? ((at - j.since) / j.done) * (j.total - j.done) - (now - at) : 0
+    if (left >= 1_000) parts.push(s.eta(fmt(left)))
+  } else if (j.last !== undefined) {
+    parts.push(s.bgLatest(j.last))
+  } else if (j.out !== undefined) {
+    parts.push(s.bgSilent)
+  }
+  return parts.join(' · ')
+}
+
 const BAR_W = 14
 const MAX_ROWS = 6
 // 只用真實數字：完成 100、待辦 0、進行中用 done/total 算出的 pct；沒有數量的進行中任務算 0，不假裝進度
@@ -1883,7 +2108,7 @@ const THEMES: Record<string, { done: string; active: string; pending: string; tr
   mono: { done: '#e2e8f0', active: '#ffffff', pending: '#718096', track: '#2d2d2d' },
 }
 
-type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean; cleanOld: boolean; collapsedLine: boolean }
+type Style = { bar: string; icons: string; layout: string; theme: string; track: string; working: boolean; spinner: boolean; enforce: boolean; turnBadge: boolean; updateCheck: boolean; cleanOld: boolean; collapsedLine: boolean; backgroundOutput: boolean }
 // language 選項（auto / en / zh-TW / zh-CN / jp / kr / es / de / fr，ja / ko 也收）不在 Style 裡：它由 resolveLang 處理
 
 function pick(v: unknown, allowed: readonly string[], fallback: string): string {
@@ -1904,6 +2129,7 @@ function readStyle(o: Readonly<Record<string, unknown>> | undefined): Style {
     updateCheck: pick(o?.updateCheck, ['on', 'off'], 'on') === 'on',
     cleanOld: pick(o?.cleanOld, ['on', 'off'], 'on') === 'on',
     collapsedLine: pick(o?.collapsedLine, ['on', 'off'], 'on') === 'on',
+    backgroundOutput: pick(o?.backgroundOutput, ['on', 'off'], 'on') === 'on',
   }
 }
 
@@ -1965,6 +2191,26 @@ function fmt(ms: number): string {
 
 function clip(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s
+}
+
+// 照終端機的格數截短（中日韓文字、全形標點、表情符號佔 2 格）
+function clipCells(s: string, n: number): string {
+  const w = (c: string): number => (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\u{1f300}-\u{1faff}]/u.test(c) ? 2 : 1)
+  const chars = [...s]
+  if (chars.reduce((sum, c) => sum + w(c), 0) <= n) return s
+  let out = ''
+  let used = 0
+  for (const c of chars) {
+    if (used + w(c) > n - 1) break
+    out += c
+    used += w(c)
+  }
+  return `${out.trimEnd()}…`
+}
+
+// 終端機用：全形冒號等標點換成半形加空格（一樣佔 2 格，原因見面板的 cellSafe）
+function halfPunct(t: string): string {
+  return t.replace(/[：；！？]/g, c => `${HALF_PUNCT[c] ?? c} `)
 }
 
 // ---------- 桌面版的 SVG 進度條 ----------
@@ -2113,6 +2359,8 @@ function toolSpec(isDeferred: boolean): ToolSpec {
         + 'It is not, and shows as not done, if a tool call in it was blocked or denied, or your last paragraph says work is left (still to push, not yet deployed). '
         + 'If you finished it another way after a blocked call, mark it completed yourself. '
         + 'Write titles in the language you reply in: the user reads them. '
+        // 面板直接寫背景工作的 description，並從它的輸出檔讀 done/total（見 pollBg）
+        + 'For a long background command, write its description in that language too and make it print a line starting with done/total (such as 12/45) after each item: the panel shows both while it runs. '
         // 面板只認得以問號結尾的回覆（見 endsWithQuestion）：要使用者回答或給東西時，請模型把最後一段寫成問句
         + 'If you need the user to answer, decide or send something, end the reply with that as a question (? or ？): the panel then shows "waiting for your reply". '
         // 問句結尾時，進行中那步只在問句跟它有關時才留著（見 questionHolds）：請模型在問句裡點名那一步

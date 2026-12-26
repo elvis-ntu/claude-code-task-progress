@@ -40,7 +40,7 @@ Claude Code 处理耗时较长的任务时，你只能靠猜：是不是卡住�
 | 🎨 **样式由你定** | 10 种进度条样式、5 套配色主题、5 套图标和 3 种布局。 |
 | 🌏 **会说你的语言** | 简体中文、繁體中文、English、日本語、한국어、Español、Deutsch、Français，自动识别。 |
 | 🖥️ **在哪里用 Claude Code 都可以** | 终端、VS Code，以及桌面版的 Code 标签页。 |
-| 🔒 **注重隐私** | 只读取任务的标题和状态，别的都不读。没有遥测，不上传任何内容。 |
+| 🔒 **注重隐私** | 只读取任务的标题、状态和后台命令的进度，别的都不读。没有遥测，不上传任何内容。 |
 | 🪶 **省 token** | 绘制面板不消耗任何 token。进度条、计时器和动画都在你的电脑上运行。 |
 
 ## 进展如何，随时清楚
@@ -201,7 +201,7 @@ claude plugin update task-progress
 <details>
 <summary><b>它读取什么？会把数据发送到别处吗？</b></summary>
 
-它读取 Claude 创建的任务：每个任务的标题和状态。它不读取你的提问、文件、代码或命令输出，也从不自行调用模型。唯一的网络请求是版本检查，即从 GitHub 读取本插件自己的 `plugin.json`；用 `"updateCheck": "off"` 可以关闭。全部代码只有一个文件，你可以直接阅读：[`hooks/register.tsx`](hooks/register.tsx)。[隐私详情 →](docs/guide.zh-TW.md#隱私與安全)
+它读取 Claude 创建的任务：每个任务的标题和状态。Claude 放到后台运行的命令还在运行时，它也会读取该命令输出的结尾，用来显示做到哪里；用 `"backgroundOutput": "off"` 可以关闭。它不读取你的提问、文件、代码或其他命令的输出，也从不自行调用模型。唯一的网络请求是版本检查，即从 GitHub 读取本插件自己的 `plugin.json`；用 `"updateCheck": "off"` 可以关闭。全部代码只有一个文件，你可以直接阅读：[`hooks/register.tsx`](hooks/register.tsx)。[隐私详情 →](docs/guide.zh-TW.md#隱私與安全)
 
 </details>
 

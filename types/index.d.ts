@@ -1,5 +1,24 @@
 /** A background job the main session is waiting on (a background shell or agent) */
-export type BackgroundJob = { id: string; kind: 'shell' | 'agent'; since: number }
+export type BackgroundJob = {
+  id: string
+  kind: 'shell' | 'agent'
+  since: number
+  /** What it does: the call's description, or the command's first line */
+  label?: string
+  /** Title of the task that was in progress when it was launched */
+  step?: string
+  /** A background shell's output file, read every few seconds while it runs */
+  out?: string
+  /** Size of the output file at the last read */
+  size?: number
+  /** The latest line it printed */
+  last?: string
+  /** Finished and total counts it printed (12/45), the percentage, and when `done` last changed */
+  done?: number
+  total?: number
+  pct?: number
+  at?: number
+}
 
 /** A tool the main session is running right now (shown once it has run a while) */
 export type RunningTool = { id: number; tool: string; since: number }
@@ -10,8 +29,8 @@ export type LastUpdate = { at: number | null; tools: number; nudged?: boolean }
 /** Claude is waiting on the person: the reply ended on a question, a question/plan tool is open, or a permission prompt is up */
 export type AskState = { kind: 'question' | 'tool' | 'permission'; at: number }
 
-/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, stopped (interrupted, error, refusal), or unfinished (a call was blocked or the reply says work is left) */
-export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' | 'unfinished' }
+/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, stopped (interrupted, error, refusal), unfinished (a call was blocked or the reply says work is left), or background (answered, but background work this job launched is still running; `what` names it) */
+export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' | 'unfinished' | 'background'; what?: string }
 
 /** The last main-loop tool call this turn that was refused (a permission rule, auto mode's classifier, a hook): when, which tool, and its tool_use_id when known */
 export type BlockedCall = { tool: string; at: number; id?: string }
