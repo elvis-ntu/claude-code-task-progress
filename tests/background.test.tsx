@@ -361,3 +361,115 @@ test('a job without a description falls back to its command, then to the count',
   await end($, 't1', 'Drawing now.', 5_000)
   expect(await list($)).toContain('Background: bg:b1')
 })
+
+// ---------- 被擋下的動作後來重做成功 ----------
+
+// 2026-12-31 Elvis 截圖：結束行寫橘色「⚠ 沒做完，等你回覆」，同一行後面是「2 shells still running」，
+// 面板也還在算背景那兩件。「你為什麼顯示等我回復這個錯誤？到底有沒有需要我回復？」不用：那一輪專案的 PreToolUse hook
+// （手冊守門）擋了一個 Bash、一個 Edit，照它說的先讀手冊，同一個指令、同一個檔再做一次就過了，全掃也還在背景跑。
+// 0.2.38 只認「同一個 tool_use_id 後來跑成功」；重做的呼叫是新的 id，所以整輪都算被擋，又排在背景工作前面。
+// 0.2.39 起：同一個工具對同一個對象（同一個檔、同一道指令）後來放行了，就不算被擋。
+test('the 2026-12-31 screenshot: calls a project hook refused were redone and went through, the sweep still runs → still working, not waiting for you', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
+  const denied: string[] = []
+  const clock = engine(on, denied)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(1_000)
+  await $.turn.start({ turnId: 't1' })
+  await setTasks($, [
+    { title: '盤點所有畫面和現有的檢查工具', status: 'completed' },
+    { title: '全畫面 × 全語言 × 全尺寸掃描，找切字和版面問題', status: 'in_progress', total: 4, done: 2 },
+    { title: '修正掃出來的問題並統一做法', status: 'pending' },
+  ])
+  await clock.advance(1_000)
+  await shell($, 'b1', 'Bash', '全掃：所有畫面 × 六種語言 × 七種尺寸')
+  await clock.advance(60_000)
+  denied.push('Bash')
+  await $.tool.call({ tool: 'Bash', command: 'cat >> components/theme/ui-kit.css', tool_use_id: 'u1' } as never)
+  await clock.advance(5_000)
+  denied.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'cat >> components/theme/ui-kit.css', tool_use_id: 'u2' } as never)
+  await clock.advance(5_000)
+  denied.push('Edit')
+  await $.tool.call({ tool: 'Edit', file_path: 'C:\\repo\\web\\components\\app-lock.tsx', old_string: 'a', new_string: 'b', tool_use_id: 'u3' } as never)
+  await clock.advance(5_000)
+  denied.length = 0
+  // 同一個檔的另一處先改成了（路徑的斜線寫法不同也算同一個檔）
+  await $.tool.call({ tool: 'Edit', file_path: 'C:/repo/web/components/app-lock.tsx', old_string: 'c', new_string: 'd', tool_use_id: 'u4' } as never)
+  // 全掃是被擋之前就發出去的：這裡只靠「重做成功就不算被擋」才會是藍色（被擋之後才發的背景工作另有一條，見最後一個測試）
+  await clock.advance(300_000)
+  await end($, 't1', '全掃還在跑最後兩種語言，跑完會自動把「字被切掉」的清單交給我，我再接著整理和修正。', 1_462_000)
+  const b = await badge($, 'm1', 1_462_000)
+  expect(b).toContain('◐ 還在做')
+  expect(b).not.toContain('沒做完')
+  expect(b).not.toContain('等你回覆')
+  const text = await list($)
+  expect(text).not.toContain('被擋下')
+  expect(text).toContain('背景：全掃')
+})
+
+test('a refused call redone on the same file goes through → the step completes', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const denied = ['Write']
+  const clock = engine(on, denied)
+  await step($, clock)
+  await $.tool.call({ tool: 'Write', file_path: '/repo/lib/fit-text.ts', content: 'x', tool_use_id: 'u1' } as never)
+  await clock.advance(2_000)
+  denied.length = 0
+  await $.tool.call({ tool: 'Write', file_path: '/repo/lib/fit-text.ts', content: 'x', tool_use_id: 'u2' } as never)
+  await end($, 't1', 'The file is written.', 9_000)
+  expect(await badge($, 'm1', 9_000)).toContain('✔ Done')
+  expect(await list($)).toContain('1/1')
+})
+
+test('the same call refused again stays blocked', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engine(on, ['Bash'])
+  await step($, clock)
+  await $.tool.call({ tool: 'Bash', command: 'git push', tool_use_id: 'u1' } as never)
+  await clock.advance(2_000)
+  await $.tool.call({ tool: 'Bash', command: 'git push', tool_use_id: 'u2' } as never)
+  await end($, 't1', 'Wrapped up.', 9_000)
+  expect(await badge($, 'm1', 9_000)).toContain('⚠ Not finished')
+  expect(await list($)).toContain('blocked — not done')
+})
+
+// push 被擋之後 git status 跑得過，不代表 push 做了：要同一道指令、同一個檔才算重做
+test('another command of the same tool going through does not lift the block', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const denied = ['Bash']
+  const clock = engine(on, denied)
+  await step($, clock)
+  await $.tool.call({ tool: 'Bash', command: 'git push', tool_use_id: 'u1' } as never)
+  await clock.advance(2_000)
+  denied.length = 0
+  await $.tool.call({ tool: 'Bash', command: 'git status', tool_use_id: 'u2' } as never)
+  await $.tool.call({ tool: 'Edit', file_path: '/repo/notes.md', old_string: 'a', new_string: 'b', tool_use_id: 'u3' } as never)
+  await end($, 't1', 'Wrapped up.', 9_000)
+  expect(await badge($, 'm1', 9_000)).toContain('⚠ Not finished')
+  expect(await list($)).toContain('blocked — not done')
+})
+
+// auto mode 的分類器擋下（classic.PermissionDenied 帶 tool_input），之後同一道指令放行
+test('an auto mode denial followed by the same command going through does not block', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engine(on)
+  on('classic.PermissionDenied', () => ({}))
+  await step($, clock)
+  await $.classic.PermissionDenied({ tool_name: 'Bash', tool_input: { command: 'npm run deploy' }, tool_use_id: 'u1', reason: 'x' })
+  await clock.advance(2_000)
+  await $.tool.call({ tool: 'Bash', command: 'npm run deploy', tool_use_id: 'u2' } as never)
+  await end($, 't1', 'Deployed.', 9_000)
+  expect(await badge($, 'm1', 9_000)).toContain('✔ Done')
+})
+
+// 被擋之後換個做法、又發了背景工作在等它：Claude 沒有停在被擋的地方，背景跑完它會自己接著做。
+// （前景 sleep 被 hook 擋下 → 改成背景等。）背景工作比被擋還早發出去的照舊算被擋，見上面 "still win over background"
+test('refused, then background work launched afterwards still runs → still working, not waiting for you', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const denied = ['Bash']
+  const clock = engine(on, denied)
+  await step($, clock)
+  await $.tool.call({ tool: 'Bash', command: 'sleep 50', tool_use_id: 'u1' } as never)
+  await clock.advance(2_000)
+  denied.length = 0
+  await shell($, 'b1', 'Bash', 'wait for the sweep')
+  await end($, 't1', 'The sweep is on its last two languages; I will sort the list when it reports back.', 9_000)
+  const b = await badge($, 'm1', 9_000)
+  expect(b).toContain('◐ Still working: wait for the sweep')
+  expect(b).not.toContain('Not finished')
+})

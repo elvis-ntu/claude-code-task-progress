@@ -4,6 +4,11 @@
 
 What changed in each version, newest first. To see which version you have, type `/task-progress version` in Claude Code; to update, type `/task-progress update`, then `/reload-plugins`.
 
+## 0.2.39 — 2026-12-31
+
+- Fixed: a refused call that Claude then redid and got through no longer counts as blocked. Before, when a project hook refused a call once and the same edit went through on the next try, the closing line still read orange "⚠ Not finished, waiting for you", although there was nothing for you to do.
+- Fixed: when Claude starts background work after a refused call and it is still running, the closing line reads blue "◐ Still working: … (background)" instead of waiting for you. Claude has not stopped and goes on by itself when the work reports back.
+
 ## 0.2.38 — 2026-12-26
 
 - "Not finished" now says whose turn it is: the badge reads "⚠ Not finished, waiting for you", and the step says to reply "continue". Claude has stopped at that point and will not go on by itself.

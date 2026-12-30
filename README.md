@@ -13,7 +13,7 @@ right above your prompt. Free and open source.
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#install)
 [![8 languages](https://img.shields.io/badge/languages-8-8a5cf6)](#speaks-your-language)
 
-**Latest version: <!-- version -->0.2.38<!-- /version -->** · [Release notes: what changed in each version](docs/release-notes.md)
+**Latest version: <!-- version -->0.2.39<!-- /version -->** · [Release notes: what changed in each version](docs/release-notes.md)
 
 **English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.jp.md) · [한국어](README.kr.md)
 

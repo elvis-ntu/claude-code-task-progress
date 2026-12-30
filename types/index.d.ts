@@ -32,8 +32,9 @@ export type AskState = { kind: 'question' | 'tool' | 'permission'; at: number }
 /** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, stopped (interrupted, error, refusal), unfinished (a call was blocked or the reply says work is left), or background (answered, but background work this job launched is still running; `what` names it) */
 export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' | 'unfinished' | 'background'; what?: string }
 
-/** The last main-loop tool call this turn that was refused (a permission rule, auto mode's classifier, a hook): when, which tool, and its tool_use_id when known */
-export type BlockedCall = { tool: string; at: number; id?: string }
+/** The last main-loop tool call this turn that was refused (a permission rule, auto mode's classifier, a hook): when, which tool, its tool_use_id when known,
+ * and what it was aimed at (the file, or the command) when that can be told: the same tool getting through on the same target later lifts the block */
+export type BlockedCall = { tool: string; at: number; id?: string; target?: string }
 
 export type ProgressTask = {
   id?: string

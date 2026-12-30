@@ -13,7 +13,7 @@
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#安装)
 [![8 种语言](https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-8%20%E7%A7%8D-8a5cf6)](#会说你的语言)
 
-**最新版本：<!-- version -->0.2.38<!-- /version -->** · [版本更新说明：每一版改了什么（繁体中文）](docs/release-notes.zh-TW.md)
+**最新版本：<!-- version -->0.2.39<!-- /version -->** · [版本更新说明：每一版改了什么（繁体中文）](docs/release-notes.zh-TW.md)
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · **简体中文** · [日本語](README.jp.md) · [한국어](README.kr.md)
 

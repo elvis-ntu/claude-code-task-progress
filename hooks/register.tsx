@@ -1030,11 +1030,15 @@ export const register: Register = (on, options) => {
       // 沒有任務的純對話只算這一輪發出去的：更早的對話留下的（例如 dev server）跟這則回覆無關。
       // 被擋下的排在前面（要使用者處理）；「回覆說還有剩」排在後面（剩的多半就是背景那份，它會自己接著做）
       const running = all.length > 0 ? blocking : blocking.filter(j => turnStartedAt !== null && j.since >= turnStartedAt)
+      // 被擋之後 Claude 又發了背景工作、而且還在跑：它沒有停在被擋的地方（換了做法，或先做別的），背景跑完會自己接著做，
+      // 這時寫「等你回覆」是錯的（前景 sleep 被 hook 擋下 → 改成背景等）。比被擋還早發出去的背景工作不算：
+      // push 被擋時 dev server 還開著，Claude 是真的停下來了
+      const movedOn = blk !== null && running.some(j => j.since > blk.at)
       const kind: TurnEnding['kind'] = asked
         ? 'ask'
         : !answered
           ? 'stopped'
-          : isBlocked || blockedAlone
+          : (isBlocked || blockedAlone) && !movedOn
             ? 'unfinished'
             : running.length > 0
               ? 'background'
@@ -1090,16 +1094,16 @@ export const register: Register = (on, options) => {
   // 只聽、不改結果；子代理的不算（主對話那步不一定因此沒做完）
   on('tool.check', async ($, e, next) => {
     const r = await next(e)
-    if (e.agentId === undefined && r.decision === 'deny') await noteBlocked($, e.tool, e.tool_use_id)
+    if (e.agentId === undefined && r.decision === 'deny') await noteBlocked($, e.tool, e.tool_use_id, callTarget(inputOf(e)))
     return r
   })
   on('tool.judge', async ($, e, next) => {
     const r = await next(e)
-    if (e.agentId === undefined && r.decision === 'deny') await noteBlocked($, e.tool, e.tool_use_id)
+    if (e.agentId === undefined && r.decision === 'deny') await noteBlocked($, e.tool, e.tool_use_id, callTarget(inputOf(e)))
     return r
   })
   on('classic.PermissionDenied', async ($, e, next) => {
-    if (e.agent_id === undefined) await noteBlocked($, e.tool_name, e.tool_use_id)
+    if (e.agent_id === undefined) await noteBlocked($, e.tool_name, e.tool_use_id, callTarget(inputOf({ input: (e as { tool_input?: unknown }).tool_input ?? {} })))
     return next(e)
   })
 
@@ -1389,10 +1393,18 @@ export const register: Register = (on, options) => {
         await update($, askAtom, a => (a !== null && a.kind !== 'question' ? null : a))
       }
       // 被底下拒絕（別的外掛、權限）：記下來，結算時這步不打勾。
-      // 同一個呼叫後來跑成功（例如使用者按了允許後重試）：不算被擋
+      // 同一個呼叫後來跑成功（例如使用者按了允許後重試）：不算被擋。
+      // 同一個動作重做一次、這次放行了，也不算（2026-12-31 Elvis 截圖：專案的 PreToolUse hook 擋下 Bash 和 Edit，
+      // 照它說的先讀手冊再做就過了，重做的是新的 tool_use_id，整輪卻都算被擋，結束行寫「沒做完，等你回覆」）。見 redone
       const useId = (e as { tool_use_id?: string }).tool_use_id
-      if (ran.deny !== undefined) await noteBlocked($, String(e.tool), useId)
-      else if (ran.isError !== true && useId !== undefined) await update($, blockedAtom, b => (b !== null && b.id === useId ? null : b))
+      const target = callTarget(inputOf(e))
+      if (ran.deny !== undefined) await noteBlocked($, String(e.tool), useId, target)
+      else {
+        const ok = ran.isError !== true
+        await update($, blockedAtom, b =>
+          b !== null && ((ok && useId !== undefined && b.id === useId) || redone(b, { tool: String(e.tool), id: useId, target, since, ok })) ? null : b,
+        )
+      }
       // 太久沒回報：面板會停在同一格，看起來像當掉。在這個工具結果後面提醒模型一次（每段空檔只提醒一次）
       if (ran.deny !== undefined || ran.isError === true) return ran
       const lu = await read($, lastUpdateAtom)
@@ -1973,10 +1985,39 @@ function mentions(text: string, title: string): boolean {
   return inTitle.words.some(w => inQ.words.some(v => sameWord(w, v))) || [...inTitle.grams].some(g => inQ.grams.has(g))
 }
 
-// 主對話有工具被拒絕：記下哪個、什麼時候（結算時比對進行中那步的開始時間）
-async function noteBlocked($: EngineInterface, tool: string, id?: string): Promise<void> {
+// 主對話有工具被拒絕：記下哪個、什麼時候（結算時比對進行中那步的開始時間）、對著什麼做的（之後重做成功就不算，見 redone）
+async function noteBlocked($: EngineInterface, tool: string, id?: string, target?: string): Promise<void> {
   const at = await $.clock.now()
-  await update($, blockedAtom, () => ({ tool, at, ...(id !== undefined ? { id } : {}) }))
+  await update($, blockedAtom, () => ({ tool, at, ...(id !== undefined ? { id } : {}), ...(target !== undefined ? { target } : {}) }))
+}
+
+// 一個工具呼叫是對著什麼做的：改檔、寫檔看哪個檔（斜線、大小寫、有沒有寫磁碟機代號不同也算同一個：引擎在 Windows 上會替沒寫的補上），
+// 指令看整道指令（太長的只記長度和雜湊，不把整段存進狀態）。
+// 其他工具認不出對象，回 undefined：只能靠同一個 tool_use_id 判斷
+type CallInput = { file_path?: unknown; notebook_path?: unknown; command?: unknown }
+// 工具的參數在哪：權限判斷（tool.check、tool.judge）放在 e.input 裡，執行（tool.call）是攤平在事件上
+function inputOf(e: unknown): CallInput {
+  const input = (e as { input?: unknown }).input
+  return (typeof input === 'object' && input !== null ? input : e) as CallInput
+}
+function callTarget(input: CallInput): string | undefined {
+  const path = typeof input.file_path === 'string' ? input.file_path : typeof input.notebook_path === 'string' ? input.notebook_path : undefined
+  if (path !== undefined && path.trim() !== '') return `file:${path.trim().replace(/\\/g, '/').replace(/^[A-Za-z]:/, '').toLowerCase()}`
+  if (typeof input.command !== 'string' || input.command.trim() === '') return undefined
+  const cmd = input.command.trim()
+  if (cmd.length <= 200) return `cmd:${cmd}`
+  let hash = 5381
+  for (let i = 0; i < cmd.length; i++) hash = ((hash << 5) + hash + cmd.charCodeAt(i)) | 0
+  return `cmd:${cmd.length}:${hash}`
+}
+
+// 被擋下的那個動作，後來是不是重做而且放行了：同一個工具、同一個對象，而且不是被擋的那一個呼叫本身。
+// 放行就算，就算指令自己跑失敗（那是別的問題，不是被擋）；push 被擋之後 git status 跑得過不算，對象不同。
+// 兩邊都有 tool_use_id 時照 id 分辨是不是同一個呼叫；沒有 id 的看時間（被擋記在這個呼叫開始之前），而且要跑成功才算
+function redone(b: BlockedCall, call: { tool: string; id?: string; target?: string; since: number; ok: boolean }): boolean {
+  if (b.target === undefined || call.target === undefined || b.target !== call.target || b.tool !== call.tool) return false
+  if (b.id !== undefined && call.id !== undefined) return b.id !== call.id
+  return call.ok && b.at < call.since
 }
 
 // 還在有效期內的背景工作（頂層函式宣告：驗證器只允許把 $ 傳給這種函式）
