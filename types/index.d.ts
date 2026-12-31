@@ -29,8 +29,8 @@ export type LastUpdate = { at: number | null; tools: number; nudged?: boolean }
 /** Claude is waiting on the person: the reply ended on a question, a question/plan tool is open, or a permission prompt is up */
 export type AskState = { kind: 'question' | 'tool' | 'permission'; at: number }
 
-/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, stopped (interrupted, error, refusal), unfinished (a call was blocked or the reply says work is left), or background (answered, but background work this job launched is still running; `what` names it) */
-export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' | 'unfinished' | 'background'; what?: string }
+/** How one main-loop turn ended, with its length (matched to the turn-duration line by durationMs): done, ended on a question to the person, stopped (interrupted, error, refusal), unfinished (a call was blocked or the reply says work is left), or background (answered, but background work this job launched is still running; `what` names it). `bg` is set on an `ask` ending while background work still runs: how many jobs, so the badge says both */
+export type TurnEnding = { seq: number; durationMs: number; kind: 'done' | 'ask' | 'stopped' | 'unfinished' | 'background'; what?: string; bg?: number }
 
 /** The last main-loop tool call this turn that was refused (a permission rule, auto mode's classifier, a hook): when, which tool, its tool_use_id when known,
  * and what it was aimed at (the file, or the command) when that can be told: the same tool getting through on the same target later lifts the block */

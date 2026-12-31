@@ -1,6 +1,6 @@
 {
   "name": "task-progress",
-  "version": "0.2.39",
+  "version": "0.2.40",
   "description": "Shows a progress bar, percentage and estimated time left for every task above the prompt.",
   "author": { "name": "Elvis Huang", "url": "https://github.com/elvis-ntu" },
   "license": "MIT",

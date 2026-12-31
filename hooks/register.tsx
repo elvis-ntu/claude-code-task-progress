@@ -125,6 +125,9 @@ type Strings = {
   turnUnfinished: string
   /** 每輪結束行前的徽章：回覆答完了，但這件工作發出去的背景 shell／代理還在跑（what 是它在做什麼，不知道時是空字串） */
   turnBackground: (what: string) => string
+  /** 接在「等待你回應」後面的藍色那塊：在等使用者回答的同時，背景還有幾個工作在跑。那幾個不用使用者做什麼，
+   * 但只寫「等待你回應」看不出背景還沒跑完（2026-12-31 Elvis 截圖：「在等我什麼？真的在等我還是沒有在等我？」） */
+  alsoBackground: (n: number) => string
   /** 進行中那列：上次 set_tasks 之後跑了幾個工具（面板就算百分比沒動，也看得出在做事） */
   sinceUpdate: (n: number) => string
   eta: (t: string) => string
@@ -170,6 +173,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ Stopped',
     turnUnfinished: '⚠ Not finished, waiting for you',
     turnBackground: w => (w === '' ? '◐ Running in background' : `◐ Still working: ${w} (background)`),
+    alsoBackground: n => `◐ ${n} still running in background`,
     bgJob: w => `Background: ${w}`,
     bgLatest: l => `latest output: ${l}`,
     bgSilent: 'no output yet',
@@ -213,6 +217,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ 中斷',
     turnUnfinished: '⚠ 沒做完，等你回覆',
     turnBackground: w => (w === '' ? '◐ 背景還在跑' : `◐ 還在做：${w}（背景）`),
+    alsoBackground: n => `◐ 背景還有 ${n} 個在跑`,
     bgJob: w => `背景：${w}`,
     bgLatest: l => `最新輸出：${l}`,
     bgSilent: '還沒有輸出',
@@ -256,6 +261,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ 中断',
     turnUnfinished: '⚠ 没做完，等你回复',
     turnBackground: w => (w === '' ? '◐ 后台还在跑' : `◐ 还在做：${w}（后台）`),
+    alsoBackground: n => `◐ 后台还有 ${n} 个在跑`,
     bgJob: w => `后台：${w}`,
     bgLatest: l => `最新输出：${l}`,
     bgSilent: '还没有输出',
@@ -299,6 +305,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ 中断',
     turnUnfinished: '⚠ 未完了、あなたの返答待ち',
     turnBackground: w => (w === '' ? '◐ バックグラウンド実行中' : `◐ 作業中：${w}（裏で実行）`),
+    alsoBackground: n => `◐ バックグラウンドで ${n} 件実行中`,
     bgJob: w => `裏で実行中：${w}`,
     bgLatest: l => `最新の出力：${l}`,
     bgSilent: '出力はまだありません',
@@ -342,6 +349,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ 중단됨',
     turnUnfinished: '⚠ 미완료, 답변 대기 중',
     turnBackground: w => (w === '' ? '◐ 백그라운드 실행 중' : `◐ 작업 중: ${w} (백그라운드)`),
+    alsoBackground: n => `◐ 백그라운드에서 ${n}개 실행 중`,
     bgJob: w => `백그라운드: ${w}`,
     bgLatest: l => `최근 출력: ${l}`,
     bgSilent: '아직 출력 없음',
@@ -386,6 +394,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ Detenido',
     turnUnfinished: '⚠ Sin terminar, te toca a ti',
     turnBackground: w => (w === '' ? '◐ En segundo plano' : `◐ Sigue en marcha: ${w} (segundo plano)`),
+    alsoBackground: n => `◐ ${n} en marcha en segundo plano`,
     bgJob: w => `Segundo plano: ${w}`,
     bgLatest: l => `última salida: ${l}`,
     bgSilent: 'sin salida todavía',
@@ -430,6 +439,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ Abgebrochen',
     turnUnfinished: '⚠ Nicht fertig, wartet auf dich',
     turnBackground: w => (w === '' ? '◐ Läuft im Hintergrund' : `◐ Läuft noch: ${w} (Hintergrund)`),
+    alsoBackground: n => `◐ ${n} ${n === 1 ? 'läuft' : 'laufen'} noch im Hintergrund`,
     bgJob: w => `Hintergrund: ${w}`,
     bgLatest: l => `letzte Ausgabe: ${l}`,
     bgSilent: 'noch keine Ausgabe',
@@ -474,6 +484,7 @@ const STR: Record<Lang, Strings> = {
     turnStopped: '✖ Interrompu',
     turnUnfinished: '⚠ Pas fini, à toi de répondre',
     turnBackground: w => (w === '' ? '◐ En arrière-plan' : `◐ Toujours en cours : ${w} (arrière-plan)`),
+    alsoBackground: n => `◐ ${n} encore en cours en arrière-plan`,
     bgJob: w => `Arrière-plan : ${w}`,
     bgLatest: l => `dernière sortie : ${l}`,
     bgSilent: 'pas encore de sortie',
@@ -1023,7 +1034,8 @@ export const register: Register = (on, options) => {
       // 「全部完成就清等待」也永遠等不到，面板一直計時到 BG_MAX_MS（2026-12-17：kb gate 0.5 秒做完，面板算了 9 分多）
       const cur = all.filter(t => t.status === 'in_progress' && typeof t.startedAt === 'number')
       const stepStart = cur.length > 0 ? Math.min(...cur.map(t => t.startedAt as number)) : null
-      const blocking = (await liveBg($)).filter(j => stepStart === null || j.since >= stepStart)
+      const live = await liveBg($)
+      const blocking = live.filter(j => stepStart === null || j.since >= stepStart)
       // 記下這輪怎麼結束的，結束行據此上色（在等背景工作的提早 return 之前記，每輪都要有）。
       // 這件工作的背景 shell／代理還在跑就不是「完成」（2026-12-26 Elvis 截圖：45 張圖還在背景畫，
       // 結束行寫綠色「✔ 完成」，同一行後面又寫「1 shell still running」）。跟面板用同一份 blocking，兩邊不會各說各話；
@@ -1045,9 +1057,16 @@ export const register: Register = (on, options) => {
               : saidOpen.size > 0
                 ? 'unfinished'
                 : 'done'
+      // 問句結尾、背景也還在跑：徽章兩件事都講（2026-12-31 Elvis 截圖：結束行只寫琥珀色「等待你回應」，
+      // 面板下面卻有兩列背景工作在轉，「在等我什麼？真的在等我還是沒有在等我？」）。
+      // 有任務時數面板會畫出來的那幾個（全部還在跑的），兩邊數字一樣；純對話照舊只算這一輪發出去的
+      const beside = kind === 'ask' ? (all.length > 0 ? live : running).length : 0
       const durationMs = (e as { durationMs?: number }).durationMs
       if (typeof durationMs === 'number') {
-        await update($, endingsAtom, prev => [...prev.slice(-(MAX_ENDINGS - 1)), { seq: (prev[prev.length - 1]?.seq ?? 0) + 1, durationMs, kind, ...(kind === 'background' ? { what: bgNames(running) } : {}) }])
+        await update($, endingsAtom, prev => [
+          ...prev.slice(-(MAX_ENDINGS - 1)),
+          { seq: (prev[prev.length - 1]?.seq ?? 0) + 1, durationMs, kind, ...(kind === 'background' ? { what: bgNames(running) } : {}), ...(beside > 0 ? { bg: beside } : {}) },
+        ])
       }
       if (blocking.length > 0) return next(e)
       // 回答結束時結算，模型就不用為了收尾單獨多花一個回合（提醒裡也這樣告訴它）：
@@ -1160,15 +1179,32 @@ export const register: Register = (on, options) => {
     // 徽章和後面那格空白不准被壓窄：內建那行佔整列寬，三樣加起來超出列寬，橫列會照原寬度的比例壓窄每一樣。
     // 「⏸ 等待你回應」14 格被壓成 13 格，尾端那格空白折到第二行，變成第二行開頭一小塊琥珀色，
     // 徽章自己留在空白那行（2026-12-23 Elvis 截圖）；「✔ 完成」只有 7 格，壓不到 1 格，所以之前沒事
+    // 問句結尾、背景也還在跑：琥珀色那塊後面再接一塊藍色的「背景還有 2 個在跑」。琥珀＝要你回答，藍＝不用你做什麼
+    const also =
+      ending.kind === 'ask' && ending.bg !== undefined ? (
+        <Box flexShrink={0}>
+          <Text backgroundColor="#2563eb" color="#ffffff" bold>{` ${s.alsoBackground(ending.bg)} `}</Text>
+        </Box>
+      ) : null
     return (
       <Box flexDirection="row" alignItems="flex-end">
         <Box flexShrink={0}>{badge}</Box>
+        {also}
         <Box flexShrink={0}>
           <Text> </Text>
         </Box>
         {line}
       </Box>
     )
+  })
+
+  // 引擎自己的帳：每次回覆停下來時（Stop），它會附上這個 session 還在跑的背景工作。照它對一次，把已經跑完的拿掉。
+  // 外掛原本只靠完成通知（prompt.submit）來拿掉；通知在回答進行中送達時收不到，那一列就一直留在面板上轉
+  // （2026-12-31 Elvis 截圖：兩個背景代理同時發出去，一個在回答進行中跑完了，專案自己的 Stop hook 寫「還有 1 個背景工作在跑」，
+  // 面板卻還列著兩個，都是「已 22m22s」）。只聽、不改結果
+  on('classic.Stop', async ($, e, next) => {
+    await reconcileBg($, (e as { background_tasks?: unknown }).background_tasks)
+    return next(e)
   })
 
   // 面板收起來時（見 collapsedAtom）：在輸入框下方的狀態列最上面加一行黃色摘要，
@@ -1200,7 +1236,9 @@ export const register: Register = (on, options) => {
     const total = tasks.length === 0 ? 0 : real.length === 0 ? 100 : real.reduce((sum, t) => sum + eff(t), 0) / real.length
     const head = tasks.length === 0 ? '▸' : `▸ ${s.panelTitle(doneN, real.length)}  ${Math.round(total)}%`
     // 在動：回答進行中或在等背景工作，而且不是停下來等使用者。只有這時才讀 tick（訂閱＝每 120ms 重畫一次）
-    const moving = since !== null && (ask === null || waiting)
+    // 問句結尾、背景也還在跑：不動（輪到使用者），琥珀色徽章後面寫背景還有幾個在跑。
+    // 0.2.39 以前這時只畫來回移動的亮塊和背景工作的名字，完全沒寫在等使用者
+    const moving = since !== null && ask === null
     const settled = startedAt === null && !waiting
     const tick = moving ? await read($, tickAtom) : 0
     // 和面板「處理中」列同一段亮塊：4 格寬，在 BAR_W 格裡來回
@@ -1228,7 +1266,9 @@ export const register: Register = (on, options) => {
     const tail = moving
       ? `${what} · ${s.elapsed(fmt(Math.max(0, now - (since ?? now))))}`
       : ask !== null
-        ? ''
+        ? waiting
+          ? s.alsoBackground(bg.length)
+          : ''
         : settled && allCompleted
           ? `✔ ${s.allDone}`
           : settled && tasks.length > 0
@@ -1704,8 +1744,19 @@ export const register: Register = (on, options) => {
     const doneBadge = <Text backgroundColor={th.done} color="#1e40af" bold>{` ✔ ${s.allDone} ${doneN}/${real.length} `}</Text>
     // 琥珀底深色字：一眼看出現在輪到使用者，不是 Claude 還在跑
     const askBadge = <Text backgroundColor="#f59e0b" color="#1f2937" bold>{` ${s.waitingUser} `}</Text>
+    // 在等使用者、背景也還在跑：琥珀色後面接一塊藍色的「背景還有 2 個在跑」（和結束行的徽章一樣），
+    // 看得出要回答的只有那個問句，下面在轉的那幾列不用管
+    const askTail =
+      ask !== null && waiting ? (
+        <Box flexShrink={0}>
+          {askBadge}
+          <Text backgroundColor="#2563eb" color="#ffffff" bold>{` ${s.alsoBackground(bg.length)} `}</Text>
+        </Box>
+      ) : (
+        askBadge
+      )
     const tail = ask !== null ? (
-      askBadge
+      askTail
     ) : finished ? (
       <Text color={th.done} bold wrap="truncate-end">{s.doneSummary(real.length, fmt(spanMs))}</Text>
     ) : unfinished ? (
@@ -1717,7 +1768,7 @@ export const register: Register = (on, options) => {
     // 沒有任務只在等使用者：只畫「等待你回應」那一列（各種版面都一樣）
     const askOnlyRow = () => (
       <Box paddingX={1} gap={1}>
-        {askBadge}
+        {askTail}
       </Box>
     )
     if (tasks.length === 0 && style.layout !== 'detailed') return ask !== null ? askOnlyRow() : next(e)
@@ -2024,6 +2075,19 @@ function redone(b: BlockedCall, call: { tool: string; id?: string; target?: stri
 async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
   const now = await $.clock.now()
   return (await read($, bgAtom)).filter(j => now - j.since < BG_MAX_MS)
+}
+
+// 照引擎給的清單（Stop 事件的 background_tasks：這個 session 還在跑的背景工作）拿掉已經不在跑的。只拿掉、不新增：
+// 清單裡有別的來源的工作（子代理自己發的、monitor、workflow），那些不是主對話在等的。
+// 舊版引擎沒有這個欄位（undefined）就不動。清單不是空的、卻跟記下的一個都對不上：兩邊的 id 可能不是同一套，
+// 寧可留著也不亂刪（留著最多多轉一陣子，刪錯了面板會說沒有背景工作、結束行寫完成）
+async function reconcileBg($: EngineInterface, tasks: unknown): Promise<void> {
+  if (!Array.isArray(tasks)) return
+  const ids = new Set(tasks.map(t => (t as { id?: unknown } | null)?.id).filter((v): v is string => typeof v === 'string'))
+  const prev = await read($, bgAtom)
+  if (prev.length === 0 || (ids.size > 0 && !prev.some(j => ids.has(j.id)))) return
+  if (prev.every(j => ids.has(j.id))) return
+  await update($, bgAtom, now => now.filter(j => ids.has(j.id)))
 }
 
 // 背景工作在做什麼：說明文字（description），沒寫就用指令的第一行

@@ -13,7 +13,7 @@ right above your prompt. Free and open source.
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#install)
 [![8 languages](https://img.shields.io/badge/languages-8-8a5cf6)](#speaks-your-language)
 
-**Latest version: <!-- version -->0.2.39<!-- /version -->** · [Release notes: what changed in each version](docs/release-notes.md)
+**Latest version: <!-- version -->0.2.40<!-- /version -->** · [Release notes: what changed in each version](docs/release-notes.md)
 
 **English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.jp.md) · [한국어](README.kr.md)
 
@@ -60,6 +60,7 @@ While Claude works, a moving highlight and a running clock show it is alive. Onc
 | 🟢 **✔ Done** | No, it is finished | Nothing |
 | 🔵 **◐ Still working: … (background)** | Yes, and it carries on by itself | Nothing, or wait |
 | 🟡 **⏸ Waiting for your reply** | No, it asked you something | Answer |
+| 🟡 **⏸ Waiting for your reply** 🔵 **◐ 2 still running in background** | In the background, yes; but it asked you something | Answer; the background work needs nothing from you |
 | 🟠 **⚠ Not finished, waiting for you** | No, it has stopped | Reply "continue", or decide about the blocked step |
 | 🔴 **✖ Stopped** | No, it was interrupted or hit an error | Reply to go on |
 

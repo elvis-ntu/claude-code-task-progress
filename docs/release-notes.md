@@ -4,6 +4,12 @@
 
 What changed in each version, newest first. To see which version you have, type `/task-progress version` in Claude Code; to update, type `/task-progress update`, then `/reload-plugins`.
 
+## 0.2.40 — 2026-12-31
+
+- When Claude waits for your answer while background work is still running, the badge says both: amber "⏸ Waiting for your reply" followed by blue "◐ 2 still running in background". Only the question needs you; the background work does not. The closing line, the panel's title row and the line shown while the panel is collapsed all do this.
+- Fixed: background work that has finished no longer stays on the panel, still spinning. Before, when it finished while Claude was in the middle of a reply, the panel never heard about it and kept the row; now the panel checks against Claude Code's own list each time a reply ends.
+- Fixed: with the panel collapsed, a question asked while background work runs now reads "Waiting for your reply"; before, the line showed only the moving block.
+
 ## 0.2.39 — 2026-12-31
 
 - Fixed: a refused call that Claude then redid and got through no longer counts as blocked. Before, when a project hook refused a call once and the same edit went through on the next try, the closing line still read orange "⚠ Not finished, waiting for you", although there was nothing for you to do.
