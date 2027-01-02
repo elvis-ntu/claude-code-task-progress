@@ -13,7 +13,7 @@
 [![Claude Code 2.1.275+](https://img.shields.io/badge/Claude%20Code-2.1.275%2B-d97757)](#설치)
 [![8개 언어](https://img.shields.io/badge/%EC%96%B8%EC%96%B4-8%EA%B0%9C-8a5cf6)](#내-언어로-표시)
 
-**최신 버전: <!-- version -->0.2.40<!-- /version -->** · [릴리스 노트: 버전별 변경 사항(영어)](docs/release-notes.md)
+**최신 버전: <!-- version -->0.2.41<!-- /version -->** · [릴리스 노트: 버전별 변경 사항(영어)](docs/release-notes.md)
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.jp.md) · **한국어**
 

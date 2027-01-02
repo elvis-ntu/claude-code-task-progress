@@ -5,14 +5,16 @@ import { expect, mock, test } from 'claude-code/testing'
 // 「在等我什麼？真的在等我還是沒有在等我？」兩件事：
 // 1. 問句結尾時徽章只講「等待你回應」，沒講背景還在跑。0.2.40 起後面多一塊藍色「◐ 背景還有 n 個在跑」
 //    （結束行、面板標題、面板收起來時的那行黃色摘要都一樣）。
-// 2. 兩個代理裡有一個早就在回答進行中跑完了：完成通知在回答進行中送達，外掛收不到，那一列就一直留著。
-//    0.2.40 起每次回覆停下來時（classic.Stop）照引擎給的 background_tasks 對一次帳。
-// 這些檢查在 0.2.39 都會紅
+// 2. 兩個代理裡有一個早就在回答進行中跑完了：進來的是它的回報（origin 是 peer），不是完成通知，那一列就一直留著。
+//    0.2.40 靠 classic.Stop 對帳，但引擎不把那個事件交給使用者裝的外掛，實際上沒跑過：2027-01-02 又看到一次，
+//    驗收早就回報完了，面板還列著三個在跑。0.2.41 起代理交回報告（agent.report）當下就收掉，
+//    回答結束時再照引擎的代理清單（$.agent.list）對一次。下面的引擎因此刻意不理 classic.Stop
 
 const BLUE = '#2563eb'
 const AMBER = '#f59e0b'
 
 // 底下沒有引擎：這些 hook 代替引擎回答。Agent 一律算背景代理，id 就是它的 description；command 以 bg: 開頭的算背景 shell
+let inFlight: { id: string; status: string }[] | undefined
 function engine(on: any) {
   const clock = mock.clock(on)
   mock.store(on)
@@ -28,7 +30,12 @@ function engine(on: any) {
   })
   on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
-  on('classic.Stop', () => ({}))
+  inFlight = undefined
+  on('agent.list', () => {
+    if (inFlight === undefined) throw new Error('no agent list')
+    return { value: inFlight }
+  })
+  on('agent.report', (_: unknown, e: { text: string }) => ({ text: e.text }))
   on('ui.render', { component: 'TurnDuration' }, (_: unknown, e: { props: { durationMs: number } }) => h('Text', {}, `Brewed for ${e.props.durationMs}ms`))
   on('ui.render', { component: 'StatusLine' }, (_: unknown, e: { props: { text: string | null } }) => h('Text', { dimColor: true }, e.props.text ?? ''))
   on('ui.render', { component: 'AbovePrompt' }, () => h('Box', {}))
@@ -75,12 +82,11 @@ const setTasks = ($: any, tasks: object[]) => $.tool.call({ tool: 'mcp__task-pro
 const agent = ($: any, description: string) => $.tool.call({ tool: 'Agent', description, prompt: 'x', run_in_background: true } as never)
 const shell = ($: any, id: string, description = 'draw') => $.tool.call({ tool: 'Bash', command: `bg:${id}`, description, run_in_background: true } as never)
 const end = ($: any, turnId: string, answer: string, durationMs: number) => $.turn.complete({ turnId, answer, durationMs, isAborted: false, reason: 'answer' })
-// 引擎在回覆停下來時給的清單：這個 session 還在跑的背景工作
-const stop = ($: any, ids?: string[]) =>
-  $.classic.Stop({
-    stop_hook_active: false,
-    ...(ids !== undefined ? { background_tasks: ids.map(id => ({ id, type: 'subagent', status: 'running', description: id })) } : {}),
-  })
+// 引擎現在的代理清單（$.agent.list）：列出來的都還在跑；沒叫過就是拿不到清單
+const running = (...ids: string[]) => { inFlight = ids.map(id => ({ id, status: 'running' })) }
+// 代理交回報告
+const report = ($: any, id: string, more: object = {}) =>
+  $.agent.report({ agentId: id, subagentType: 'general-purpose', status: 'completed', provider: { plugin: 'engine', tier: 'core' }, text: 'done', ...more } as never)
 
 const RESEARCH = '核對前人研究的說法'
 const NUMBERS = '核對全文數字對原始檔'
@@ -112,8 +118,8 @@ async function screenshotTurn($: any, clock: any) {
 test('the 2026-12-31 screenshot: a question while one of two background agents still runs → the badge says both, and the finished agent leaves the panel', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
   const clock = engine(on)
   await screenshotTurn($, clock)
-  // 「核對前人研究的說法」在回答進行中跑完了，完成通知外掛沒收到；引擎的清單裡只剩一個
-  await stop($, [NUMBERS])
+  // 「核對前人研究的說法」在回答進行中跑完了，回報也漏掉了；引擎的清單裡只剩一個
+  running(NUMBERS)
   await end($, 't1', QUESTION, 1_866_000)
   const b = await badge($, 'm1', 1_866_000)
   expect(b).toContain('⏸ 等待你回應')
@@ -133,11 +139,10 @@ test('the 2026-12-31 screenshot: a question while one of two background agents s
   expect(p).not.toContain(RESEARCH)
 })
 
-// 舊版引擎的 Stop 不帶 background_tasks：沒得對帳，兩個都還算在跑，徽章照樣兩件事都講
+// 拿不到代理清單：沒得對帳，兩個都還算在跑，徽章照樣兩件事都講
 test('without the engine\'s list both agents still count, and the badge still says both', { options: { language: 'zh-TW' } }, async ($: any, on: any) => {
   const clock = engine(on)
   await screenshotTurn($, clock)
-  await stop($)
   await end($, 't1', QUESTION, 1_866_000)
   const b = await badge($, 'm1', 1_866_000)
   expect(b).toContain('⏸ 等待你回應')
@@ -148,7 +153,7 @@ test('without the engine\'s list both agents still count, and the badge still sa
 test('a question with nothing in the background keeps the plain amber badge', { options: { language: 'en' } }, async ($: any, on: any) => {
   const clock = engine(on)
   await screenshotTurn($, clock)
-  await stop($, [])
+  running()
   await end($, 't1', 'Push the two commits to main?', 9_000)
   const b = await badge($, 'm1', 9_000)
   expect(b).toContain('⏸ Waiting for your reply')
@@ -163,7 +168,7 @@ test('a question with nothing in the background keeps the plain amber badge', { 
 test('the collapsed line says waiting for you and how many still run, with no moving block', { options: { language: 'en' } }, async ($: any, on: any) => {
   const clock = engine(on)
   await screenshotTurn($, clock)
-  await stop($, [RESEARCH, NUMBERS])
+  running(RESEARCH, NUMBERS)
   await end($, 't1', 'Push the two commits to main?', 9_000)
   await panel($, true)
   const line = await status($)
@@ -172,50 +177,75 @@ test('the collapsed line says waiting for you and how many still run, with no mo
   expect(line).not.toContain('━━━━')
 })
 
-// ---------- 對帳 ----------
+// ---------- 收掉做完的代理 ----------
 
-test('the engine says nothing is in flight → the stale background row goes and the reply reads Done', { options: { language: 'en' } }, async ($: any, on: any) => {
-  const clock = engine(on)
+async function working($: any, clock: any) {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await clock.advance(1_000)
   await $.turn.start({ turnId: 't1' })
-  await setTasks($, [{ title: 'draw 45 pictures', status: 'in_progress', total: 45, done: 0 }])
+  await setTasks($, [{ title: 'review the screens', status: 'in_progress', total: 2, done: 0 }])
   await clock.advance(1_000)
-  await shell($, 'b1')
+}
+
+// 2027-01-02 截圖：代理在回答進行中交回報告，那一列要當下就不見，不等回答結束
+test('an agent that hands back its report in the middle of a reply leaves the panel at once', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engine(on)
+  await working($, clock)
+  await agent($, RESEARCH)
+  await agent($, NUMBERS)
   await clock.advance(60_000)
-  // 跑完了，通知在回答進行中送達（外掛收不到）
-  await stop($, [])
-  await end($, 't1', 'All 45 pictures are drawn.', 70_000)
+  await report($, RESEARCH)
+  // 接著送進來的是它的回報，origin 是 peer：不是新提問，任務不能被清掉
+  await $.prompt.submit({ text: `<agent-message from="${RESEARCH}">done</agent-message>`, origin: { kind: 'peer' }, turnId: 't1' } as never)
+  await end($, 't1', 'One review is back, the other is still going.', 62_000)
+  const text = await list($)
+  expect(text).not.toContain(RESEARCH)
+  expect(text).toContain(NUMBERS)
+  expect(text).toContain('review the screens')
+  await report($, NUMBERS)
+  expect(await list($)).not.toContain(NUMBERS)
+})
+
+test('the report of an agent launched by another agent removes nothing', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engine(on)
+  await working($, clock)
+  await agent($, NUMBERS)
+  await report($, 'inner', { parentAgentId: NUMBERS })
+  await end($, 't1', 'Reviewing now.', 5_000)
+  expect(await badge($, 'm1', 5_000)).toContain(`◐ Still working: ${NUMBERS}`)
+})
+
+test('no agent is running any more → the stale row goes and the reply reads Done', { options: { language: 'en' } }, async ($: any, on: any) => {
+  const clock = engine(on)
+  await working($, clock)
+  await agent($, NUMBERS)
+  await clock.advance(60_000)
+  inFlight = [{ id: NUMBERS, status: 'completed' }]
+  await end($, 't1', 'Both screens are reviewed.', 70_000)
   expect(await badge($, 'm1', 70_000)).toContain('✔ Done')
   const text = await list($)
   expect(text).toContain('1/1')
   expect(text).not.toContain('Background')
 })
 
-// 清單不是空的、卻跟記下的一個都對不上：兩邊的 id 可能不是同一套，寧可留著也不亂刪
-test('a list that names none of the tracked jobs removes nothing', { options: { language: 'en' } }, async ($: any, on: any) => {
+// 背景 shell 本來就不在代理清單裡，不能因為清單上沒有就當它做完
+test('a background shell is never on the agent list and stays', { options: { language: 'en' } }, async ($: any, on: any) => {
   const clock = engine(on)
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await clock.advance(1_000)
-  await $.turn.start({ turnId: 't1' })
-  await setTasks($, [{ title: 'draw 45 pictures', status: 'in_progress', total: 45, done: 0 }])
-  await clock.advance(1_000)
+  await working($, clock)
   await shell($, 'b1', 'draw the pictures')
-  await stop($, ['some-other-id'])
+  await agent($, NUMBERS)
+  running()
   await end($, 't1', 'Drawing now.', 5_000)
   expect(await badge($, 'm1', 5_000)).toContain('◐ Still working: draw the pictures')
+  expect(await list($)).not.toContain(NUMBERS)
 })
 
-// 只拿掉、不新增：清單裡別的來源的工作（子代理自己發的、monitor）不是主對話在等的
-test('a job the list names but the main session never launched is not added', { options: { language: 'en' } }, async ($: any, on: any) => {
+// 只拿掉、不新增：清單裡別的來源的代理（子代理自己發的）不是主對話在等的
+test('an agent the list names but the main session never launched is not added', { options: { language: 'en' } }, async ($: any, on: any) => {
   const clock = engine(on)
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await clock.advance(1_000)
-  await $.turn.start({ turnId: 't1' })
-  await setTasks($, [{ title: 'draw 45 pictures', status: 'in_progress', total: 45, done: 0 }])
-  await clock.advance(1_000)
-  await shell($, 'b1', 'draw the pictures')
-  await stop($, ['b1', 'a-monitor'])
+  await working($, clock)
+  await agent($, NUMBERS)
+  running(NUMBERS, 'inner')
   await end($, 't1', 'Push the result to main?', 5_000)
   expect(await badge($, 'm1', 5_000)).toContain('◐ 1 still running in background')
 })

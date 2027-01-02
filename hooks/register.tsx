@@ -1002,6 +1002,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     if ((e as { agentId?: string }).agentId === undefined) {
       const turnStartedAt = await read($, turnAtom)
+      await reconcileAgents($)
       await update($, turnAtom, () => null)
       // 回答以問句結尾＝在等使用者決定：面板改顯示「等待你回應」，不再像在跑
       const fin = e as { answer?: string; reason?: string; isAborted?: boolean }
@@ -1198,12 +1199,12 @@ export const register: Register = (on, options) => {
     )
   })
 
-  // 引擎自己的帳：每次回覆停下來時（Stop），它會附上這個 session 還在跑的背景工作。照它對一次，把已經跑完的拿掉。
-  // 外掛原本只靠完成通知（prompt.submit）來拿掉；通知在回答進行中送達時收不到，那一列就一直留在面板上轉
-  // （2026-12-31 Elvis 截圖：兩個背景代理同時發出去，一個在回答進行中跑完了，專案自己的 Stop hook 寫「還有 1 個背景工作在跑」，
-  // 面板卻還列著兩個，都是「已 22m22s」）。只聽、不改結果
-  on('classic.Stop', async ($, e, next) => {
-    await reconcileBg($, (e as { background_tasks?: unknown }).background_tasks)
+  // 背景代理交回報告＝做完了，當下就把那一列拿掉。不能靠完成通知：代理在回答進行中做完時，進來的是它的回報，
+  // origin 是 'peer'（跟別的對話傳來的訊息一樣），不是 'task-notification'，面板就一直轉
+  // （2027-01-02 Elvis 截圖：驗收早就回報完了，面板還列著三個在跑，「你又說你做完了，到底還要再等什麼？」）。
+  // parentAgentId 有值的是子代理自己發的代理，本來就沒記。只聽、不改報告
+  on('agent.report', async ($, e, next) => {
+    if (e.parentAgentId === undefined) await update($, bgAtom, prev => (prev.some(j => j.id === e.agentId) ? prev.filter(j => j.id !== e.agentId) : prev))
     return next(e)
   })
 
@@ -2077,17 +2078,19 @@ async function liveBg($: EngineInterface): Promise<BackgroundJob[]> {
   return (await read($, bgAtom)).filter(j => now - j.since < BG_MAX_MS)
 }
 
-// 照引擎給的清單（Stop 事件的 background_tasks：這個 session 還在跑的背景工作）拿掉已經不在跑的。只拿掉、不新增：
-// 清單裡有別的來源的工作（子代理自己發的、monitor、workflow），那些不是主對話在等的。
-// 舊版引擎沒有這個欄位（undefined）就不動。清單不是空的、卻跟記下的一個都對不上：兩邊的 id 可能不是同一套，
-// 寧可留著也不亂刪（留著最多多轉一陣子，刪錯了面板會說沒有背景工作、結束行寫完成）
-async function reconcileBg($: EngineInterface, tasks: unknown): Promise<void> {
-  if (!Array.isArray(tasks)) return
-  const ids = new Set(tasks.map(t => (t as { id?: unknown } | null)?.id).filter((v): v is string => typeof v === 'string'))
-  const prev = await read($, bgAtom)
-  if (prev.length === 0 || (ids.size > 0 && !prev.some(j => ids.has(j.id)))) return
-  if (prev.every(j => ids.has(j.id))) return
-  await update($, bgAtom, now => now.filter(j => ids.has(j.id)))
+// 保險：每次回答結束時，照引擎自己的代理清單（$.agent.list）拿掉已經結束的背景代理。做完的代理過一陣子會從清單消失，
+// 所以不在清單上也算結束。只拿掉、不新增；背景 shell 不在這份清單裡，不動（它的完成通知在回答進行中也收得到）。
+// 0.2.40 聽的是 classic.Stop 的 background_tasks，但引擎不把這個事件交給使用者裝的外掛（除錯紀錄寫
+// 「classic.Stop bypassed by cc-plugin-sec-default (tier user)」），測試裡會跑、實際上一次都沒跑過
+async function reconcileAgents($: EngineInterface): Promise<void> {
+  if (!(await read($, bgAtom)).some(j => j.kind === 'agent')) return
+  let live: Set<string>
+  try {
+    live = new Set((await $.agent.list()).filter(a => a.status !== 'completed' && a.status !== 'failed' && a.status !== 'killed').map(a => a.id))
+  } catch {
+    return // 拿不到清單就不動：寧可多轉一陣子，也不要把還在跑的說成做完
+  }
+  await update($, bgAtom, prev => (prev.every(j => j.kind !== 'agent' || live.has(j.id)) ? prev : prev.filter(j => j.kind !== 'agent' || live.has(j.id))))
 }
 
 // 背景工作在做什麼：說明文字（description），沒寫就用指令的第一行

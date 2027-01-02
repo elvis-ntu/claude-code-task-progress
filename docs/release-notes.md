@@ -4,6 +4,10 @@
 
 What changed in each version, newest first. To see which version you have, type `/task-progress version` in Claude Code; to update, type `/task-progress update`, then `/reload-plugins`.
 
+## 0.2.41 — 2027-01-02
+
+- Fixed: a background agent that has finished now leaves the panel the moment it hands back its report, even in the middle of a reply. The check added in 0.2.40 never ran outside the tests, so the row kept spinning and it looked as if there was still something to wait for.
+
 ## 0.2.40 — 2026-12-31
 
 - When Claude waits for your answer while background work is still running, the badge says both: amber "⏸ Waiting for your reply" followed by blue "◐ 2 still running in background". Only the question needs you; the background work does not. The closing line, the panel's title row and the line shown while the panel is collapsed all do this.
